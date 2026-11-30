@@ -1,6 +1,6 @@
 # End-to-end results file (`--e2e-results`)
 
-The `unmaze:e2e` skill writes this file, and any other tool (or person) that ran end-to-end checks on a PR can write it too. `build_artifact.py --e2e-results <file>` turns it into the board's **"Tested end to end"** section: a sidebar entry with a pass count, a one-line pill in the Overview, and one card per scenario (failures first, then skipped, then passed) with numbered steps, a GIF for each browser step and the request/response of each API or background-job step. The Markdown copy gets a short summary and a `Scenario | How | Result` table.
+The `unmaze:e2e` skill writes this file, and any other tool (or person) that ran end-to-end checks on a PR can write it too. `build_artifact.py --e2e-results <file>` turns it into the board's **"Tested end to end"** section: a sidebar entry with a pass count, a one-line pill in the Overview, and one row per scenario (failures first, then skipped, then passed). Only one row is open at a time: inside, the numbered steps sit next to one recording player, and picking a step plays its GIF; API and background-job steps show their request and response. Scenarios with `"compare": true` also get a **"Before vs after"** page that plays each step's `before_gif` next to its `gif`. The Markdown copy gets a short summary and a `Scenario | How | Result` table.
 
 ```json
 {
@@ -18,8 +18,9 @@ The `unmaze:e2e` skill writes this file, and any other tool (or person) that ran
       "status": "pass",
       "note": "",
       "files": ["src/cart/shipping.ts", "src/components/FreeShippingBanner.tsx"],
+      "compare": true,
       "steps": [
-        {"action": "Open a cart with a $22.50 tote and a $15.00 mug", "expected": "\"Add $12.50 more to get free shipping.\" and $5.99 shipping", "status": "pass", "gif": "media/S1-step1.gif"},
+        {"action": "Open a cart with a $22.50 tote and a $15.00 mug", "look_at": "The yellow banner above the items, and the Shipping line", "expected": "\"Add $12.50 more to get free shipping.\" and $5.99 shipping", "dont_miss": "$12.50 is $50 minus the $37.50 in the cart", "status": "pass", "gif": "media/S1-step1.gif", "before_gif": "media/S1-step1-before.gif"},
         {"action": "Call GET /api/cart/quote for that cart", "expected": "HTTP 200 with leftForFreeCents 1250", "status": "pass", "request": "GET /api/cart/quote", "response": "HTTP 200\n{...}"}
       ]
     }
@@ -30,7 +31,10 @@ The `unmaze:e2e` skill writes this file, and any other tool (or person) that ran
 ## Field rules
 
 - **Required:** `tested_sha` (7–64 hex characters), `summary`, and a non-empty `scenarios` list. Per scenario: `id` (unique), `title`, `why`, `kind`, `status` and at least one step. Per step: `action`, `expected`, `status`.
-- **Optional:** `tested_at` (ISO 8601; shown as a date and UTC time), `environment`, scenario `files`, step `gif`, `request` and `response`.
+- **Optional:** `tested_at` (ISO 8601; shown as a date and UTC time), `environment`, scenario `files` and `compare`, step `gif`, `request`, `response`, `look_at`, `dont_miss`, `before_gif` and `before_note`.
+- **Write for a reviewer looking at the screen.** `action` says what a person does ("Open the Impact page and click the Detections tab"), never a URL, query string, selector or code name. `look_at` (shown as "Where to look") names the spot on screen; `dont_miss` (shown as "Don't miss") is the one thing a reviewer must check. Both are optional, and older files without them still load.
+- **Red marks:** the recording's last frames should show a red box around the `look_at` spot. `unmaze:e2e` draws them with `skills/e2e/scripts/mark.js`; any other recorder can draw its own.
+- **Before vs after:** `compare: true` on a browser scenario, then per step either `before_gif` (the same steps recorded on the version before the PR, same marks) or `before_note` (why there is no "before" recording). `before_gif`/`before_note` without `compare: true` is an error.
 - `uncommitted_changes`: `true` when the run tested the working tree with changes that weren't committed yet; the section then says "plus uncommitted changes" next to the commit.
 - `kind`: `browser` ("In the browser"), `api` ("Through the API") or `job` ("Background job").
 - `status` (scenario and step): `pass`, `fail` or `skipped`. A `fail` or `skipped` scenario needs a `note` saying why; leave it empty for `pass`.

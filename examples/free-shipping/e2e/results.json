@@ -1,6 +1,6 @@
 {
   "tested_sha": "4f2c9a1d7e3b",
-  "tested_at": "2026-11-27T09:19:24Z",
+  "tested_at": "2026-11-30T21:52:22Z",
   "environment": "Stand-in cart page with the example's pricing, headless Chrome at 1200×720",
   "summary": "We clicked through the cart like a shopper would: 6 of 6 checks passed, and the checkout check was skipped because the demo has no backend.",
   "scenarios": [
@@ -17,18 +17,25 @@
         "src/cart/totals.ts",
         "src/pages/CartPage.tsx"
       ],
+      "compare": true,
       "steps": [
         {
           "action": "Open a cart with a $22.50 tote and a $15.00 mug",
+          "look_at": "The yellow banner above the items, and the Shipping line on the right",
           "expected": "\"Add $12.50 more to get free shipping.\" and $5.99 shipping",
           "status": "pass",
-          "gif": "media/S1-step1.gif"
+          "gif": "media/S1-step1.gif",
+          "dont_miss": "$12.50 is $50 minus the $37.50 in the cart",
+          "before_gif": "media/S1-step1-before.gif"
         },
         {
-          "action": "Add a second mug with the + button",
+          "action": "Click + on the mug to add a second one",
+          "look_at": "The banner turning green, then Shipping and Total on the right",
           "expected": "\"You've got free shipping!\", $0.00 shipping, $52.50 total",
           "status": "pass",
-          "gif": "media/S1-step2.gif"
+          "gif": "media/S1-step2.gif",
+          "dont_miss": "Shipping drops to $0.00 at the same moment the banner turns green",
+          "before_gif": "media/S1-step2-before.gif"
         }
       ]
     },
@@ -46,9 +53,11 @@
       "steps": [
         {
           "action": "Open a cart that adds up to exactly $50.00",
+          "look_at": "The green banner and the Shipping line",
           "expected": "\"You've got free shipping!\" and $0.00 shipping",
           "status": "pass",
-          "gif": "media/S2-step1.gif"
+          "gif": "media/S2-step1.gif",
+          "dont_miss": "Exactly $50.00 already counts as free"
         }
       ]
     },
@@ -67,15 +76,18 @@
       "steps": [
         {
           "action": "Open a $55.00 cart",
+          "look_at": "The green banner",
           "expected": "\"You've got free shipping!\"",
           "status": "pass",
           "gif": "media/S3-step1.gif"
         },
         {
-          "action": "Apply the 10%-off coupon SAVE10",
+          "action": "Type SAVE10 in the coupon box and click Apply",
+          "look_at": "The banner after the coupon, then Shipping and Total",
           "expected": "\"Add $0.50 more to get free shipping.\", $5.99 shipping, $55.49 total",
           "status": "pass",
-          "gif": "media/S3-step2.gif"
+          "gif": "media/S3-step2.gif",
+          "dont_miss": "$0.50 left is counted after the 10% discount, so shipping comes back"
         }
       ]
     },
@@ -94,15 +106,19 @@
       "steps": [
         {
           "action": "Open a cart with a mug, a notebook and a $25.00 gift card",
+          "look_at": "The banner and the Subtotal line",
           "expected": "\"Add $22.50 more to get free shipping.\" even though the subtotal is $52.50",
           "status": "pass",
-          "gif": "media/S4-step1.gif"
+          "gif": "media/S4-step1.gif",
+          "dont_miss": "The subtotal is over $50, but the banner still asks for more: the gift card doesn't count"
         },
         {
-          "action": "Remove the mug and the notebook",
+          "action": "Click Remove on the mug and on the notebook",
+          "look_at": "The Shipping line, with no banner above the items",
           "expected": "No banner and $0.00 shipping, because nothing ships",
           "status": "pass",
-          "gif": "media/S4-step2.gif"
+          "gif": "media/S4-step2.gif",
+          "dont_miss": "Only the emailed gift card is left, so no shipping is charged"
         }
       ]
     },
@@ -117,12 +133,16 @@
         "src/cart/shipping.ts",
         "src/components/FreeShippingBanner.tsx"
       ],
+      "compare": true,
       "steps": [
         {
           "action": "Open a cart with a $54.00 floor lamp that has a $15.00 bulky fee",
+          "look_at": "The green banner's second sentence and the Shipping line",
           "expected": "\"You've got free shipping! Bulky items still have a delivery fee.\" and $15.00 shipping",
           "status": "pass",
-          "gif": "media/S5-step1.gif"
+          "gif": "media/S5-step1.gif",
+          "dont_miss": "Shipping stays $15.00: only the standard fee is free",
+          "before_gif": "media/S5-step1-before.gif"
         }
       ]
     },
@@ -140,10 +160,12 @@
       ],
       "steps": [
         {
-          "action": "Switch \"Ship to\" from United States to Canada",
+          "action": "Pick Canada in the \"Ship to\" menu",
+          "look_at": "The Ship to menu and the Shipping line; the banner is gone",
           "expected": "The banner disappears and shipping is $19.99",
           "status": "pass",
-          "gif": "media/S6-step1.gif"
+          "gif": "media/S6-step1.gif",
+          "dont_miss": "No free-shipping promise shows for Canada"
         }
       ]
     },

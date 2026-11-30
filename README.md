@@ -18,7 +18,8 @@ AI agents now write a 1,500-line pull request across 25 files in two minutes. No
 - **The story first:** what the whole task is, what *this* PR does, which services it touches and what has to happen at deploy time.
 - **Then the code, in the order it makes sense:** data shapes before logic, logic before wiring, tests next to the code they prove.
 - **Plain notes on the hard parts**, the PR's approvals, checks and comments right on the page, and a check that **every changed line** made it into the guide.
-- **Proof it works:** `/unmaze:e2e` tests the PR like a senior QA would, clicking through your local app in your Chrome, and the guide's "Tested end to end" section shows each check in plain words, with a GIF of every browser step.
+- **Proof it works:** `/unmaze:e2e` tests the PR like a senior QA would, clicking through your local app in your Chrome, and the guide's "Tested end to end" section shows each check in plain words, with a GIF of every browser step and red marks on the spot to look at. Screens the PR changes get a **Before vs after** page that plays the old and new version side by side.
+- **Who has to approve:** the top bar shows which code-owner teams still need to approve, and a "Who approves what" page maps every changed file to its owners from your CODEOWNERS.
 
 It does not replace your reviewers or leave bot comments on your PR. It helps a human understand the change fast enough to review it properly.
 
@@ -159,7 +160,9 @@ Frontend, backend, database, infra — the top-bar filter dims every chapter and
 
 The top bar shows the PR's **review state** (approved, changes requested, review required), its **checks** (passed, failed, running) and its **open comment threads**. Comment threads sit right on the lines they're about, and the side panel lists reviewers, every check with a link to its logs, and the whole conversation.
 
-Hover any line and press **+** to comment on it. Viewers who have GitHub connected in claude.ai see live data and post as themselves. Everyone else sees a dated snapshot with a clear **"Not connected to GitHub"** note, and the comment box copies their text and opens that exact line on GitHub.
+Hover any line and press **+** to comment on it. Viewers who have GitHub connected in claude.ai see live data and post as themselves. Everyone else sees a dated snapshot, marked by a small grey **"Snapshot · 3 h"** chip, and the comment box copies their text and opens that exact line on GitHub. The side panel opens wide, has a **Wider** button and a drag handle, and never scrolls sideways.
+
+**Who approves what.** For a GitHub PR, unmaze reads the repo's `CODEOWNERS` at the PR's base, groups the changed files by their owners (the last matching line wins, as on GitHub), and checks each group against the PR's approvals, counting a team approval when `gh` can see who is in the team. The top bar always shows something like **"1/3 approvals · waiting on checkout + web-platform"**: the fewest teams that would cover every file still waiting. The **Who approves what** page lists each group with its files and links to the steps that change them, and every file card shows its owners. The author's own approval never counts. GitHub's review status on the PR stays the final word, since branch rules decide whether code-owner approval is required.
 
 ![unmaze GitHub review status: approval state, failed checks and open threads in the top bar, a side panel with reviewers and checks, an inline comment thread and a comment box on a line](assets/github-review-status.gif)
 
@@ -187,6 +190,10 @@ A plain Python check — not the AI — verifies that **every changed line in th
 ### 11. Guides that stay up to date after every push
 
 Once a guide is published, unmaze remembers it for that branch. After each later `git push`, Claude refreshes it **at the same link** — carrying your walkthrough over to the new diff and refreshing approvals, checks and comments — without anyone typing `/unmaze` again. `board_registry.py pause` turns it off.
+
+The reminder only fires for a push that really reached the remote, from the repo and branch the guide belongs to: pushing another repo from the same session, or a command that merely mentions `git push`, stays quiet. A new session on that branch is told the guide is out of date and refreshes it only when its task is about that PR.
+
+A published guide starts private. Share it with your team once in claude.ai; every refresh keeps the same link and the same sharing.
 
 ### 12. Calm to read, even on a phone
 
@@ -226,7 +233,17 @@ Yes for the guide itself: any git range, staged changes or `.patch` file works, 
 
 ### How do reviewers get live GitHub data and comment from the guide?
 
-Each reviewer adds GitHub's own MCP server (`https://api.githubcopilot.com/mcp/`) as a claude.ai connector named **GitHub** (claude.ai → Settings → Connectors → Add custom connector), then reloads the guide and presses **Connect to GitHub**. Your token never reaches the page; claude.ai makes the calls as you. This setup is new and hasn't been tested end to end with a real connector yet — without it, the guide still shows the saved snapshot and the copy-and-open comment box.
+Through a claude.ai connector named **GitHub** that points at GitHub's own MCP server (`https://api.githubcopilot.com/mcp/`):
+
+1. Someone who may add connectors adds it once: claude.ai → Settings → Connectors → Add custom connector. On Team and Enterprise plans only Owners can add a custom connector, so members ask an Owner.
+2. Each reviewer then opens Settings → Connectors, clicks **Connect** next to GitHub and signs in to GitHub.
+3. In the guide, open the GitHub panel and press **I have a connector — connect**. claude.ai asks first.
+
+If claude.ai's dialog says **"No matching connector found"**, your account has no connector named GitHub yet: close it and do step 1. The guide remembers that answer in your browser and stops offering the button. If GitHub's sign-in fails, the connector may need your own GitHub OAuth app (callback `https://claude.ai/api/mcp/auth_callback`) with its client ID and secret in the connector's advanced settings. Your token never reaches the page; claude.ai makes the calls as you. Without a connector the guide still shows the saved snapshot and the copy-and-open comment box.
+
+### Can guides be shared with my team automatically?
+
+Not yet: Claude Code can publish a guide but can't change who it's shared with. Share it once in claude.ai; every later refresh keeps the link and the sharing.
 
 ### Where does my code go?
 
@@ -256,7 +273,7 @@ python3 skills/unmaze/scripts/build_artifact.py \
 open .unmaze/demo/unmaze-review.html
 ```
 
-The free-shipping example also has an end-to-end run, so its board shows the "Tested end to end" section with a GIF per step (`--inline-gifs` embeds them for a board opened from disk):
+The free-shipping example also has an end-to-end run with red marks and two before/after checks, and its snapshot has a CODEOWNERS file, so its board shows the "Tested end to end", "Before vs after" and "Who approves what" pages (`--inline-gifs` embeds them for a board opened from disk):
 
 ```bash
 python3 skills/unmaze/scripts/parse_diff.py \

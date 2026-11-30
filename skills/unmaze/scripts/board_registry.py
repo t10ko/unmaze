@@ -32,6 +32,11 @@ _SHELL_WORD = r"""(?:[^\s"'\\]|\\.|"(?:[^"\\]|\\.)*"|'[^']*')+"""
 # `git push`, `git push -u origin x`, `git -C repo push`, `cd a && git push --force-with-lease`,
 # `git -c "credential.helper=!f() { ...; }; f" push https://... HEAD:x`
 PUSH_CMD_RE = re.compile(rf"\bgit\b(?:\s+-{{1,2}}[\w-]+(?:[= ]{_SHELL_WORD})?)*\s+push\b")
+_GIT_C_RE = re.compile(rf"\bgit\s+-C\s+({_SHELL_WORD})")
+_CD_RE = re.compile(rf"(?:^|[;&|(]\s*)cd\s+({_SHELL_WORD})")
+# What `git push` prints when it reached a remote (on stderr), so a command that only mentions
+# "git push" (a grep pattern, an echo) never counts as a push.
+_PUSH_OUTPUT_RE = re.compile(r"(?:^|[\n\"'])To \S+|Everything up-to-date")
 SCRIPT_PATH = Path(__file__).resolve()
 
 
@@ -222,6 +227,37 @@ def refresh_instructions(status: dict[str, Any], *, reason: str) -> str:
     )
 
 
+def _unquote(word: str) -> str:
+    word = word.strip()
+    if len(word) >= 2 and word[0] == word[-1] and word[0] in "\"'":
+        word = word[1:-1]
+    return os.path.expanduser(word.replace("\\ ", " "))
+
+
+def push_dir(command: str, cwd: str) -> str:
+    """The folder the push ran in: `git -C <dir> push`, else the last `cd <dir>` before it, else cwd."""
+    m = PUSH_CMD_RE.search(command)
+    if not m:
+        return cwd
+    gc = _GIT_C_RE.search(command[m.start() : m.end()])
+    target = _unquote(gc.group(1)) if gc else None
+    if target is None:
+        cds = _CD_RE.findall(command[: m.start()])
+        target = _unquote(cds[-1]) if cds else None
+    if not target:
+        return cwd
+    return target if os.path.isabs(target) else os.path.normpath(os.path.join(cwd, target))
+
+
+def push_happened(payload: dict[str, Any]) -> bool:
+    """True when the tool's output shows git talked to a remote; harnesses that send no output count."""
+    resp = payload.get("tool_response")
+    if resp is None:
+        return True
+    text = resp if isinstance(resp, str) else json.dumps(resp, ensure_ascii=False)
+    return bool(_PUSH_OUTPUT_RE.search(text.replace("\\n", "\n")))
+
+
 def cmd_hook(_: argparse.Namespace) -> int:
     """Never fails loudly: any problem means 'say nothing'."""
     if os.environ.get("UNMAZE_AUTO_REFRESH", "1").strip().lower() in {"0", "false", "off", "no"}:
@@ -237,8 +273,10 @@ def cmd_hook(_: argparse.Namespace) -> int:
         if payload.get("tool_name") != "Bash":
             return 0
         command = str((payload.get("tool_input") or {}).get("command") or "")
-        if not PUSH_CMD_RE.search(command):
+        if not PUSH_CMD_RE.search(command) or not push_happened(payload):
             return 0
+        # The board that matters is the pushed repo's, not the session's folder's.
+        cwd = push_dir(command, cwd)
         reason = "You just pushed new commits."
     elif event == "SessionStart":
         reason = "New commits were pushed since the board was last built."
@@ -272,16 +310,16 @@ def cmd_hook(_: argparse.Namespace) -> int:
             except OSError:
                 pass
 
-    print(
-        json.dumps(
-            {
-                "hookSpecificOutput": {
-                    "hookEventName": event,
-                    "additionalContext": refresh_instructions(status, reason=reason),
-                }
-            }
+    context = refresh_instructions(status, reason=reason)
+    if event == "SessionStart":
+        # A new session may be about something else entirely; a refresh is real work, so it only
+        # happens when this session's task is this branch's PR.
+        context = context.replace(
+            "Refresh the board now, without waiting for the user to ask:",
+            "If this session's task is about this branch's PR, refresh the board before you finish; "
+            "otherwise leave it and mention it to the user in one line. To refresh,",
         )
-    )
+    print(json.dumps({"hookSpecificOutput": {"hookEventName": event, "additionalContext": context}}))
     return 0
 
 

@@ -28,6 +28,7 @@ from urllib.parse import urlparse
 import urllib.request
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import codeowners  # noqa: E402
 import e2e_results  # noqa: E402
 import github_panel  # noqa: E402
 
@@ -3401,6 +3402,7 @@ def build_html_artifact(
     search_dirs: list[Path] | None = None,
     github_cfg: dict[str, Any] | None = None,
     e2e: dict[str, Any] | None = None,
+    approvals: dict[str, Any] | None = None,
 ) -> str:
     asset_dirs = search_dirs or [Path.cwd()]
     meta = manifest["meta"]
@@ -3437,9 +3439,23 @@ def build_html_artifact(
     mech_groups: list[dict[str, Any]] = (plan.get("mechanical") or {}).get("groups") or []
     mech_slice_count = sum(len(g["_slices"]) for g in mech_groups)
     total_main_steps = len(steps)
-    # Panel order: Overview, steps, "Tested end to end" (when present), Appendix.
-    e2e_idx = total_main_steps + 1
-    mech_idx = total_main_steps + (2 if e2e else 1)
+    # Panel order: Overview, steps, the optional pages ("Tested end to end", "Before vs after",
+    # "Who approves what"), then the Appendix.
+    extra_order: list[str] = []
+    if e2e:
+        extra_order.append("e2e")
+    if e2e and e2e.get("compare_pairs"):
+        extra_order.append("cmp")
+    if approvals:
+        extra_order.append("appr")
+    extra_idx = {key: total_main_steps + 1 + i for i, key in enumerate(extra_order)}
+    extra_title = {
+        "e2e": e2e_results.SECTION_TITLE,
+        "cmp": e2e_results.COMPARE_TITLE,
+        "appr": codeowners.SECTION_TITLE,
+    }
+    e2e_idx = extra_idx.get("e2e", total_main_steps + 1)
+    mech_idx = total_main_steps + 1 + len(extra_order)
 
     # Map chapters (`Chapter 1`, `Chapter 2`, ...)
     chapters: list[dict[str, Any]] = plan.get("chapters") or []
@@ -3580,6 +3596,11 @@ def build_html_artifact(
             )
 
     e2e_tab_html = e2e_results.render_sidebar_tab_html(e2e, e2e_idx) if e2e else ""
+    if "cmp" in extra_idx:
+        e2e_tab_html += e2e_results.render_compare_tab_html(e2e, extra_idx["cmp"])
+    if "appr" in extra_idx:
+        e2e_tab_html += codeowners.render_sidebar_tab_html(approvals, extra_idx["appr"])
+    appr_chip_html = codeowners.render_topbar_chip_html(approvals, extra_idx["appr"]) if approvals else ""
     mech_tab_html = ""
     if mech_groups:
         mech_tab_html = (
@@ -3783,11 +3804,12 @@ def build_html_artifact(
                 f'data-default-label="{next_label}" data-goto-index="{idx + 1}">'
                 f"{next_label}</button>"
             )
-        elif e2e:
-            e2e_lbl = f"{e2e_results.SECTION_TITLE} →"
+        elif extra_order:
+            first_key = extra_order[0]
+            e2e_lbl = f"{extra_title[first_key]} →"
             next_btn = (
                 f'<button type="button" class="nav-btn nav-btn-primary" data-nav-dir="next" '
-                f'data-default-label="{e2e_lbl}" data-goto-index="{e2e_idx}">'
+                f'data-default-label="{e2e_lbl}" data-goto-index="{extra_idx[first_key]}">'
                 f"{e2e_lbl}</button>"
             )
         elif mech_groups:
@@ -3821,27 +3843,52 @@ def build_html_artifact(
     </section>"""
         )
 
-    # --- Optional Panel: "Tested end to end" ---
-    if e2e:
-        step_files = [
-            (st["id"], step_title_by_id[st["id"]], {hunk_map[sl["hunk_id"]]["file_path"] for sl in st["_slices"]})
-            for st in steps
-        ]
-        all_area_ids = ",".join(a["id"] for s_node in surfaces_tree for a in s_node["areas"])
-        e2e_next_btn = (
-            render_appendix_next_btn(mech_slice_count, mech_idx)
-            if mech_groups
-            else '<span class="done-badge" data-done-slot="true">✓ Review complete</span>'
-        )
+    # --- Optional pages after the steps: "Tested end to end", "Before vs after", "Who approves what" ---
+    def extra_next_btn(key: str) -> str:
+        pos = extra_order.index(key)
+        if pos + 1 < len(extra_order):
+            nxt = extra_order[pos + 1]
+            lbl = f"{extra_title[nxt]} →"
+            return (
+                f'<button type="button" class="nav-btn nav-btn-primary" data-nav-dir="next" '
+                f'data-default-label="{lbl}" data-goto-index="{extra_idx[nxt]}">{lbl}</button>'
+            )
+        if mech_groups:
+            return render_appendix_next_btn(mech_slice_count, mech_idx)
+        return '<span class="done-badge" data-done-slot="true">✓ Review complete</span>'
+
+    all_area_ids = ",".join(a["id"] for s_node in surfaces_tree for a in s_node["areas"])
+    step_files = [
+        (st["id"], step_title_by_id[st["id"]], {hunk_map[sl["hunk_id"]]["file_path"] for sl in st["_slices"]})
+        for st in steps
+    ]
+    for key in extra_order:
+        idx = extra_idx[key]
+        if key == "e2e":
+            eyebrow = e2e_results.render_eyebrow_text(e2e)
+            body = e2e_results.render_section_body_html(e2e, step_files)
+            banner = "Showing checks outside your active area filter."
+        elif key == "cmp":
+            eyebrow = e2e_results.render_compare_eyebrow_text(e2e)
+            body = e2e_results.render_compare_body_html(e2e)
+            banner = "Showing checks outside your active area filter."
+        else:
+            file_steps: dict[str, list[tuple[str, str]]] = {}
+            for sid, label, paths in step_files:
+                for fp in paths:
+                    file_steps.setdefault(fp, []).append((sid, label))
+            eyebrow = codeowners.render_eyebrow_text(approvals)
+            body = codeowners.render_section_body_html(approvals, file_steps)
+            banner = "Showing approvals outside your active area filter."
         panels_html.append(
-            f"""<section class="step-panel" id="step-e2e" data-step-id="step-e2e" data-panel-index="{e2e_idx}" data-chapter-id="" data-area-ids="{esc(all_area_ids)}" aria-labelledby="heading-e2e" hidden="until-found">
+            f"""<section class="step-panel" id="step-{key}" data-step-id="step-{key}" data-panel-index="{idx}" data-chapter-id="" data-area-ids="{esc(all_area_ids)}" aria-labelledby="heading-{key}" hidden="until-found">
       <div class="step-card">
-        <div class="outside-filter-banner" hidden>Showing checks outside your active area filter.</div>
-        <p class="eyebrow">{esc(e2e_results.render_eyebrow_text(e2e))}</p>
-        {e2e_results.render_section_body_html(e2e, step_files)}
+        <div class="outside-filter-banner" hidden>{banner}</div>
+        <p class="eyebrow">{esc(eyebrow)}</p>
+        {body}
         <div class="step-footer">
-          <button type="button" class="nav-btn" data-nav-dir="prev" data-goto-index="{total_main_steps}">← Previous</button>
-          <span class="step-next-wrap">{e2e_next_btn}</span>
+          <button type="button" class="nav-btn" data-nav-dir="prev" data-goto-index="{idx - 1}">← Previous</button>
+          <span class="step-next-wrap">{extra_next_btn(key)}</span>
         </div>
       </div>
     </section>"""
@@ -5956,7 +6003,7 @@ def build_html_artifact(
     }}
     .foot-credit {{ margin: 0.45rem 0 0; }}
     .foot-credit a {{ color: inherit; font-weight: 650; text-underline-offset: 2px; }}
-{github_panel.GH_CSS if github_cfg else ""}{e2e_results.E2E_CSS if e2e else ""}
+{github_panel.GH_CSS if github_cfg else ""}{e2e_results.E2E_CSS if e2e else ""}{codeowners.APPR_CSS if approvals else ""}
   </style>
 </head>
 <body>
@@ -5976,6 +6023,7 @@ def build_html_artifact(
       </div>
     </div>
     <div class="topbar-right">
+      {appr_chip_html}
       {github_panel.render_github_header_html(github_cfg)}
       {ticket_topbar_html}
       {pr_topbar_cta}
@@ -6033,6 +6081,7 @@ def build_html_artifact(
 
   {github_panel.render_github_dialog_html(github_cfg)}
   {github_panel.render_github_data_script(github_cfg)}
+  {codeowners.render_data_script(approvals) if approvals else ""}
   <script>
     (() => {{
       const EXPAND_STEP = {EXPAND_CHUNK};
@@ -6719,7 +6768,7 @@ def build_html_artifact(
       }});
     }})();
   </script>
-  {("<script>" + github_panel.GH_JS + "</script>") if github_cfg else ""}{e2e_results.render_script(e2e_idx) if e2e else ""}
+  {("<script>" + github_panel.GH_JS + "</script>") if github_cfg else ""}{"".join(e2e_results.render_script(extra_idx[k], extra_title[k]) for k in extra_order)}{e2e_results.render_player_script() if e2e else ""}{codeowners.render_script() if approvals else ""}
 </body>
 </html>
 """
@@ -6730,6 +6779,7 @@ def build_markdown_summary(
     plan: dict[str, Any],
     github_cfg: dict[str, Any] | None = None,
     e2e: dict[str, Any] | None = None,
+    approvals: dict[str, Any] | None = None,
 ) -> str:
     meta = manifest["meta"]
     stats = manifest["stats"]
@@ -6839,6 +6889,8 @@ def build_markdown_summary(
 
     if e2e:
         lines.extend(e2e_results.render_markdown(e2e))
+    if approvals:
+        lines.extend(codeowners.render_markdown(approvals))
 
     mech_groups = (plan.get("mechanical") or {}).get("groups") or []
     if mech_groups:
@@ -6936,6 +6988,7 @@ def main(argv: list[str] | None = None) -> int:
     elif args.activity:
         print(f"Warning: GitHub snapshot `{activity_path}` not found; the board will show no snapshot.", file=sys.stderr)
     github_cfg = github_panel.build_github_config(manifest["meta"], activity, args.github_connector)
+    approvals = codeowners.build_approvals([f["path"] for f in manifest["files"]], activity)
 
     e2e = None
     if args.e2e_results:
@@ -6957,7 +7010,7 @@ def main(argv: list[str] | None = None) -> int:
         print("Warning: `--asset-urls` does nothing without `--e2e-results`.", file=sys.stderr)
 
     html_content = build_html_artifact(
-        manifest, validated_plan, search_dirs=search_dirs, github_cfg=github_cfg, e2e=e2e
+        manifest, validated_plan, search_dirs=search_dirs, github_cfg=github_cfg, e2e=e2e, approvals=approvals
     )
     out_path = Path(args.out)
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -6989,7 +7042,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.markdown_out:
         md_path = Path(args.markdown_out)
         md_path.parent.mkdir(parents=True, exist_ok=True)
-        md_content = build_markdown_summary(manifest, validated_plan, github_cfg, e2e)
+        md_content = build_markdown_summary(manifest, validated_plan, github_cfg, e2e, approvals)
         md_path.write_text(md_content, encoding="utf-8")
         print(f"✓ Companion Markdown summary written to: {md_path}")
 

@@ -6,7 +6,7 @@ license: MIT
 compatibility: Requires Python 3.9+ and git, the Claude in Chrome extension for browser scenarios, and gh for GitHub PRs.
 metadata:
   author: t10ko
-  version: "0.15.0"
+  version: "0.16.0"
 ---
 
 # unmaze:e2e — Test the Change Like a Senior QA, Then Show It
@@ -55,8 +55,9 @@ subagent and to yourself in Step 2:
 - `unmaze-e2e.md` at the repo root or under `.claude/`, if the project keeps one.
 
 They should say how to start the app locally, its URL, how to sign in (test accounts), how to
-call its APIs and trigger its jobs, which data is safe to record, and any rules about shared
-local environments. If you can't work out how to start the app, ask the user before planning.
+call its APIs and trigger its jobs, which data is safe to record, any rules about shared local
+environments, and how to run the version before this change next to it (for example a second
+worktree at the base commit on another port) for the before/after recordings. If you can't work out how to start the app, ask the user before planning.
 
 ## Step 1 — QA plan
 
@@ -119,6 +120,18 @@ Method
    later shows gets one browser scenario and one api or job scenario.
 6. Use only test accounts and seeded or made-up data; never plan a step that records real
    customer data, tokens or passwords.
+7. Mark `Compare: yes` on every browser scenario whose screen looks or behaves differently from
+   before this change, so the run also records it on the base version.
+
+Wording (a reviewer reads these next to the recordings, without the code)
+- Titles are outcomes a user sees: "The Detections tab counts only active rules", not
+  "impactTab detections count".
+- Steps are what a person does on screen: "Open the Impact page and click the Detections tab".
+  Never write URLs or query strings (`?impactTab=detections`), test ids, selectors, function or
+  component names in a step.
+- Every browser step says where to look ("Look at: the Detections tile, top right") and, when
+  there is one, the single thing a reviewer must not miss ("Don't miss: the count matches the
+  table below it").
 
 Return the plan as your final message (do not write files), in exactly this format, most
 important scenarios first:
@@ -129,8 +142,9 @@ important scenarios first:
 - Kind: browser | api | job
 - Files: <changed paths this scenario exercises>
 - Setup: <account, role, flag state, data needed and how to get it>
+- Compare: yes | no (browser scenarios only)
 - Steps:
-  1. <action> → Expected: <exactly what the user sees or the API/job returns>
+  1. <action, in screen words> → Look at: <where on screen> → Expected: <exactly what the user sees or the API/job returns> → Don't miss: <the one thing, or "none">
 - Check the truth: <the raw data query or log that confirms what is shown, or "none needed">
 
 ## Variants the code branches on
@@ -152,19 +166,37 @@ the user and stop.
 
 Never put tokens, cookies, passwords or real customer data in `results.json` or a GIF.
 
-- **Browser:** use the user's Chrome through the Claude in Chrome tools, set up as the scenario
-  says. For each step: start a GIF recording with `gif_creator` and take a screenshot, do the
-  action, take a screenshot of the result, stop the recording, and export it with
-  `download: true` and filename `<scenario-id>-step<N>.gif`, then `clear` the recorded frames.
-  Move the GIF into `media/`:
+- **Browser, one scenario per subagent:** the browser work is the most expensive part of a run,
+  because every screenshot and page read stays in the context that does it. Run each browser
+  scenario in its own fresh subagent (Agent tool, a fast model such as Sonnet), one at a time,
+  since there is one Chrome. Give it the scenario block from `scenarios.md`, the project notes,
+  the app URL, `$E2E_DIR` and the steps below, and take back only each step's status, what it saw
+  in one line, and the GIF paths. Don't drive Chrome from the main conversation.
 
-  ```bash
-  python3 "<SKILL_DIR>/scripts/e2e_runs.py" take-gif <scenario-id>-step<N>.gif
-  ```
+  For each step, in the user's Chrome through the Claude in Chrome tools:
+  1. Start a GIF recording with `gif_creator`, take a screenshot (`scale: 0.5`), and do the action.
+  2. Draw the red marks on the spot the step's "Look at" names: run the text of
+     `<SKILL_DIR>/scripts/mark.js` once per page load with the JavaScript tool, then call
+     `__unmazeMark([{ sel: "<css selector>", label: "<2–4 words>" }])` (or `{ text: "<exact
+     visible text>" }` when there is no stable selector). Then take the result screenshot, so the
+     last frames show the marks.
+  3. Stop the recording, export it with `download: true` and filename
+     `<scenario-id>-step<N>.gif`, `clear` the frames, and call `__unmazeUnmark()`. Move the GIF
+     into `media/`:
 
-  Judge the result by reading the page (`read_page` or `get_page_text`), not by the picture
-  alone. A browser step is `pass` only when its GIF is in `media/`. If Claude in Chrome isn't
-  connected, ask the user to connect it; meanwhile run the other scenarios.
+     ```bash
+     python3 "<SKILL_DIR>/scripts/e2e_runs.py" take-gif <scenario-id>-step<N>.gif
+     ```
+
+  Judge the result by reading only the part of the page under test (`find`, or `read_page` with a
+  `ref_id`), not the whole page and not the picture alone. A browser step is `pass` only when its
+  GIF is in `media/`. If Claude in Chrome isn't connected, ask the user to connect it; meanwhile
+  run the other scenarios.
+- **Before vs after (`Compare: yes`):** after the scenario passes, run the same steps with the
+  same marks on the base version of the app and save them as `<scenario-id>-step<N>-before.gif`.
+  The project notes say how to run the base version (for example a second worktree at the base
+  commit on another port). If they don't, or it can't start, give each step a `before_note` saying
+  why instead of a GIF.
 - **API:** call the real local endpoint the way the project notes say. Save the request, without
   any token, and the full response.
 - **Job:** trigger the real job on the local stack, wait for it to finish, then check the data it
@@ -187,7 +219,10 @@ Write `$E2E_DIR/results.json` in the format of `<SKILL_DIR>/../unmaze/references
 `tested_sha` is `git rev-parse HEAD`, `uncommitted_changes` is `true` when `git status --porcelain`
 printed anything when the run started or ended, `environment` names the app URL, accounts and
 browser you actually used, each scenario keeps its id, title, why, kind and files from
-`scenarios.md`, and each browser step's `gif` is `media/<scenario-id>-step<N>.gif`. Then check it:
+`scenarios.md`, each browser step's `gif` is `media/<scenario-id>-step<N>.gif`, and each step
+carries its `look_at` and `dont_miss` from the plan. A `Compare: yes` scenario gets
+`"compare": true`, with `before_gif` (`media/<scenario-id>-step<N>-before.gif`) or `before_note` on
+its steps. Then check it:
 
 ```bash
 python3 "<SKILL_DIR>/scripts/e2e_runs.py" check
@@ -216,6 +251,15 @@ python3 "<SKILL_DIR>/scripts/e2e_runs.py" status
    `<tested_sha>..working tree` and the existing scenario titles filled in. Insert its `###`
    scenarios word for word at the end of `## Scenarios` in `scenarios.md`, and its lines under the
    matching `## Variants…` and `## Not tested…` headings. Change nothing else.
-2. Make sure the app runs the commit you are testing, run every scenario as in Step 2, then
-   rewrite `results.json`, replace the GIFs and check it as in Step 3.
-3. Report each new FAIL or `skipped` scenario to the user.
+2. Find what to run again, so unchanged checks aren't paid for twice:
+
+   ```bash
+   python3 "<SKILL_DIR>/scripts/e2e_runs.py" affected --since <tested_sha>
+   ```
+
+   Run the scenarios in `rerun` and every new one, as in Step 2. Keep the results and GIFs of the
+   scenarios in `keep`: no file they exercise changed. When `only_tests_or_docs` is true, run
+   nothing and only update `tested_sha`. Say in `summary` which checks were carried over.
+3. Make sure the app runs the commit you are testing, then rewrite `results.json` and check it as
+   in Step 3.
+4. Report each new FAIL or `skipped` scenario to the user.

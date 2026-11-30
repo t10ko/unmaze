@@ -3,7 +3,7 @@
   "fetched_at": "2026-11-27T10:30:00Z",
   "state": "OPEN",
   "is_draft": false,
-  "review_decision": "APPROVED",
+  "review_decision": "REVIEW_REQUIRED",
   "mergeable": "MERGEABLE",
   "head_sha": null,
   "reviews": [
@@ -14,7 +14,10 @@
       "url": "https://github.com/acme/shop/pull/27#pullrequestreview-1"
     }
   ],
-  "requested_reviewers": [],
+  "requested_reviewers": [
+    "team:checkout",
+    "team:web-platform"
+  ],
   "checks": {
     "summary": {
       "passed": 4,
@@ -121,5 +124,26 @@
       "created_at": "2026-11-27T10:20:00Z",
       "url": "https://github.com/acme/shop/pull/27#issuecomment-4"
     }
-  ]
+  ],
+  "base_sha": "9c1e2b7a4d3f",
+  "author": "alex-dev",
+  "owners": {
+    "codeowners_path": ".github/CODEOWNERS",
+    "codeowners_text": "# Everything the web platform team doesn't hand to someone else\n*                    @acme/web-platform\n/src/cart/           @acme/checkout @dana-lead\n/src/components/     @acme/design-system\n/src/pages/          @acme/web-platform\n*.test.ts            @acme/web-platform @acme/checkout\n",
+    "author": "alex-dev",
+    "team_members": {
+      "acme/web-platform": [
+        "sam-web",
+        "nikhil-k"
+      ],
+      "acme/checkout": [
+        "dana-lead",
+        "omar-pay"
+      ],
+      "acme/design-system": [
+        "priya-frontend",
+        "li-ui"
+      ]
+    }
+  }
 }

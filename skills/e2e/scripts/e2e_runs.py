@@ -13,6 +13,7 @@ Commands:
     status    JSON: the folder, the results file if any, the commit it tested, and whether it's stale
     check     validate results.json, including "a passing browser step has its GIF"
     take-gif  move a GIF the browser just downloaded into media/
+    affected  which saved scenarios exercise files changed since a commit (the rest can be carried over)
 """
 
 from __future__ import annotations
@@ -134,6 +135,43 @@ def check(repo: str, branch: str | None) -> list[str]:
     return problems
 
 
+_TEST_OR_DOC_RE = re.compile(
+    r"(^|/)(tests?|__tests__|e2e|cypress|docs?)/|\.(test|spec)\.[a-z]+$|_test\.(py|go)$|(^|/)test_[^/]+\.py$|\.(md|mdx|rst|txt)$",
+    re.I,
+)
+
+
+def affected(repo: str, branch: str | None, since: str) -> dict[str, Any]:
+    """Split the saved scenarios into the ones to run again and the ones whose files didn't change.
+
+    A scenario is affected when any changed file (committed since `since`, or uncommitted now) is one
+    of its `files` or sits inside a folder it lists. A scenario with no `files` is always affected.
+    Changes that only touch tests or docs affect nothing.
+    """
+    folder = run_dir(repo, branch)
+    committed = _git(["diff", "--name-only", f"{since}..HEAD"], repo) or ""
+    dirty = _git(["diff", "--name-only", "HEAD"], repo) or ""
+    changed = sorted({ln.strip() for ln in (committed + "\n" + dirty).splitlines() if ln.strip()})
+    code_changed = [p for p in changed if not _TEST_OR_DOC_RE.search(p)]
+    try:
+        raw = json.loads((folder / "results.json").read_text(encoding="utf-8"))
+        scenarios = [s for s in raw.get("scenarios", []) if isinstance(s, dict)]
+    except (OSError, json.JSONDecodeError, AttributeError):
+        scenarios = []
+    rerun, keep = [], []
+    for sc in scenarios:
+        files = [str(f) for f in sc.get("files") or []]
+        hit = not files or any(e2e_results._path_covers(p, f) for p in code_changed for f in files)
+        (rerun if hit and code_changed else keep).append(sc.get("id"))
+    return {
+        "since": since,
+        "changed_files": changed,
+        "only_tests_or_docs": bool(changed) and not code_changed,
+        "rerun": rerun,
+        "keep": keep,
+    }
+
+
 def take_gif(repo: str, branch: str | None, name: str, downloads: Path, max_age: float) -> Path:
     """Move the newest `<name>` (or a browser-renamed `<stem> (1).gif`) from Downloads into media/."""
     stem = Path(name).stem
@@ -168,6 +206,8 @@ def main(argv: list[str] | None = None) -> int:
     p_gif.add_argument("name", help="File name the GIF was exported as, e.g. S1-step2.gif")
     p_gif.add_argument("--downloads", default=str(Path.home() / "Downloads"))
     p_gif.add_argument("--max-age", type=float, default=300, help="Ignore files older than this many seconds")
+    p_aff = sub.add_parser("affected", parents=[common], help="Which saved scenarios to run again after new commits")
+    p_aff.add_argument("--since", required=True, help="The commit the saved run tested (tested_sha)")
     args = parser.parse_args(argv)
 
     if args.cmd == "dir":
@@ -188,6 +228,9 @@ def main(argv: list[str] | None = None) -> int:
             f"✓ results.json is valid: {counts.get('pass', 0)} passed, {counts.get('fail', 0)} failed, "
             f"{counts.get('skipped', 0)} skipped."
         )
+        return 0
+    if args.cmd == "affected":
+        print(json.dumps(affected(args.repo, args.branch, args.since), indent=2))
         return 0
     if args.cmd == "take-gif":
         print(take_gif(args.repo, args.branch, args.name, Path(args.downloads), args.max_age))

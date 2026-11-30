@@ -6,7 +6,7 @@ license: MIT
 compatibility: Requires Python 3.9+ and git (plus gh CLI when fetching GitHub PRs by number or URL).
 metadata:
   author: t10ko
-  version: "0.15.0"
+  version: "0.16.0"
 ---
 
 # unmaze — Resurrecting Human Code Review in the AI Era
@@ -17,7 +17,9 @@ GitHub and Git sort diffs alphabetically (`a.ts` -> `z.ts`), dumping 30 files at
 - **Ticket, Design & Spec Links Up Top** (the main ticket, the Figma file and the spec sit as link pills under the Overview title whenever they exist),
 - **Smart Screenshot Grouping** (3+ screenshots in one block become a gallery—one large image plus a captioned thumbnail strip; a before/after pair sits side by side; screenshots never grow taller than ~70% of the window),
 - **GitHub Review Status On the Board** (the top bar shows the PR's approval state, its checks and its open comment threads; comment threads sit right on the lines they're about; any line gets a comment box. Viewers with a claude.ai connector named "GitHub" see live data and post as themselves; everyone else sees a dated snapshot and a "Not connected to GitHub" note, and the comment box copies their text and opens that exact line on GitHub),
+- **Who Approves What, Always Visible** (for a GitHub PR the top bar shows how many code-owner groups have approved and the fewest teams still needed; a "Who approves what" page lists each group of owners from the repo's CODEOWNERS with its files and whether it has approved, and every file card shows its owners),
 - **Boards That Stay Fresh** (a published board is remembered per branch, and after every later `git push` Claude refreshes it at the same URL without anyone asking for `/unmaze` again),
+- **Before vs After** (checks that change what a screen shows are also recorded on the version before the PR, and a "Before vs after" page plays the two recordings side by side, red marks included),
 - **Tested End to End** (the plugin's `unmaze:e2e` skill tests the PR like a senior QA, in your Chrome, and when it or anyone else saved a results file, a "Tested end to end" section shows every check in plain words, failures first, with a GIF of each browser step and the request/response of each API or background-job step, plus a warning when the checks ran on an older commit),
 - **Super Casual Teammate Voice Everywhere** (written like a teammate walking you through the PR over Slack—contractions, `we`/`you`, zero stiff docs or AI jargon),
 - **Arc-style Chapters** (splitting large PRs into ordered chapters—`Chapter 1`, `Chapter 2`—in a clean sidebar),
@@ -149,7 +151,7 @@ Do **NOT** guess `concepts[]` during drafting (`Step 3` can leave `"concepts": [
    ```bash
    python3 "<SKILL_DIR>/scripts/concept_sweep.py" dump-prose --plan "$WORK_DIR/plan.json" > "$WORK_DIR/prose-dump.json"
    ```
-2. **Run a Cold-Reader Subagent (Prose-Only, Zero Code Bias):** Pass **ONLY** `$WORK_DIR/prose-dump.json` (never the raw diff or repo files!) to a lightweight `Agent`/`Task` subagent (or cold-reader pass) to write `$WORK_DIR/concept-candidates.json` with `"candidates": [...]`:
+2. **Run a Cold-Reader Subagent (Prose-Only, Zero Code Bias):** Pass **ONLY** `$WORK_DIR/prose-dump.json` (never the raw diff or repo files!) to a lightweight `Agent`/`Task` subagent on a small model (`model: haiku`; it only reads prose) (or cold-reader pass) to write `$WORK_DIR/concept-candidates.json` with `"candidates": [...]`:
    - Pull out every unfamiliar or domain-specific term/phrase in the text—both **brand-new things introduced by this task** (`"origin": "introduced"`) and **existing repo/product concepts** (`"origin": "existing"`).
    - Explicitly judge every candidate with boolean `"keep": true` or `"keep": false` + `"reason"`: keep **only real task/product/repo concepts (`4..10` items)** a reviewer genuinely benefits from clicking, and mark generic tech words (`Express`, `Postgres`, `HTTP 400`, `Promise`) or self-explanatory words `"keep": false`.
 3. **Validate & save the filtered shortlist:**
@@ -189,7 +191,7 @@ python3 "<SKILL_DIR>/scripts/build_artifact.py" \
   --markdown-out "$WORK_DIR/unmaze-review.md"
 ```
 
-For a GitHub PR, `parse_diff.py` also saves `pr-activity.json` (reviews, approvals, checks and comment threads, via `gh`) next to the manifest, and `build_artifact.py` picks it up on its own; pass `--no-github-activity` to `parse_diff.py` to skip it. When the build prints a `capabilities=` line, keep it for publishing.
+For a GitHub PR, `parse_diff.py` also saves `pr-activity.json` (reviews, approvals, checks, comment threads, and the CODEOWNERS file at the PR's base with the members of each owning team, via `gh`) next to the manifest, and `build_artifact.py` picks it up on its own; pass `--no-github-activity` to `parse_diff.py` to skip it. When the build prints a `capabilities=` line, keep it for publishing.
 
 **End-to-end results (optional):** first see whether the `unmaze:e2e` skill saved checks for this branch:
 ```bash
@@ -203,7 +205,7 @@ If `build_artifact.py` exits with code `2` (unclaimed/overlapping hunk lines, to
 
 ### Step 7: Publish Artifact & Present Concise Summary
 
-1. **Publish via Claude Code `Artifact` tool (Primary):** Read `$WORK_DIR/unmaze-review.html` and invoke the `Artifact` tool so the user receives a live shareable `claude.ai/code/artifact/...` URL. When the build printed a `capabilities=` line (the board is about a GitHub PR, has step GIFs, or both), pass that object as the publish's `capabilities` on the **first** publish: its `mcp` part lets viewers who have a claude.ai connector named "GitHub" get live reviews, checks and comments and comment from the board, and its `assets` part lets the board show uploaded GIFs. If the publish is refused because of the `mcp` part, publish again without it (keep `assets` when it's there): the board still shows the saved snapshot and says it isn't connected. Tell the user in one line that live GitHub data needs each viewer to add GitHub's MCP server (`https://api.githubcopilot.com/mcp/`) as a claude.ai connector named "GitHub", and that this setup isn't verified yet.
+1. **Publish via Claude Code `Artifact` tool (Primary):** Read `$WORK_DIR/unmaze-review.html` and invoke the `Artifact` tool so the user receives a live shareable `claude.ai/code/artifact/...` URL. When the build printed a `capabilities=` line (the board is about a GitHub PR, has step GIFs, or both), pass that object as the publish's `capabilities` on the **first** publish: its `mcp` part lets viewers who have a claude.ai connector named "GitHub" get live reviews, checks and comments and comment from the board, and its `assets` part lets the board show uploaded GIFs. If the publish is refused because of the `mcp` part, publish again without it (keep `assets` when it's there): the board still shows the saved snapshot and says it isn't connected. Tell the user in one line that the board shows a GitHub snapshot, and that live updates need a claude.ai connector named "GitHub" (GitHub's MCP server, `https://api.githubcopilot.com/mcp/`) that an org Owner adds once on Team and Enterprise plans; the board's GitHub panel lists the steps. Sharing is one click: a board starts private, so remind the user once, after its first publish, to share it with their team in claude.ai; every later republish to the same URL keeps that sharing.
    - **When the build printed an `e2e-uploads=` line** (step GIFs not uploaded yet), right after that first publish:
      1. Upload the listed files to the board with the `Artifact` tool (`action: "publish"`, `url`: the board, `asset: true`, `file_paths`: up to 25 files per call).
      2. Save each file's URL from the result, keyed by the file's sha256, merging with what's already saved:

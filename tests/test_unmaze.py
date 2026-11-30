@@ -22,6 +22,7 @@ sys.path.insert(0, str(SCRIPTS_DIR))
 
 import board_registry  # noqa: E402
 import build_artifact  # noqa: E402
+import codeowners  # noqa: E402
 import github_panel  # noqa: E402
 import parse_diff  # noqa: E402
 import pr_activity  # noqa: E402
@@ -1961,6 +1962,200 @@ class UnmazeTestSuite(unittest.TestCase):
         )
         self.assertEqual(build_artifact.build_html_artifact(manifest, validated),
                          build_artifact.build_html_artifact(manifest, validated, e2e=None))
+
+
+    # ---------- Who approves what (CODEOWNERS) ----------
+
+    def test_codeowners_matching_follows_github_rules(self) -> None:
+        text = "\n".join([
+            "# comment",
+            "*                 @acme/everyone",
+            "*.js              @js-owner  # inline comment",
+            "/build/logs/      @logs",
+            "docs/*            @docs",
+            "apps/             @apps-anywhere",
+            "/apps/github",
+            "**/migrations/**  @acme/db",
+            "/src/a\\ b.txt    @spacey",
+        ])
+        rules = codeowners.parse_codeowners(text)
+
+        def owners(path: str) -> list[str]:
+            return codeowners.owners_for(path, rules)[0]
+
+        self.assertEqual(owners("README.md"), ["@acme/everyone"])
+        self.assertEqual(owners("web/app.js"), ["@js-owner"], "last matching line wins")
+        self.assertEqual(owners("build/logs/today.log"), ["@logs"])
+        self.assertEqual(owners("x/build/logs/today.log"), ["@acme/everyone"], "a leading / anchors to the root")
+        self.assertEqual(owners("docs/getting-started.md"), ["@docs"])
+        self.assertEqual(owners("docs/build-app/troubleshooting.md"), ["@acme/everyone"], "docs/* doesn't nest")
+        self.assertEqual(owners("services/apps/x.py"), ["@apps-anywhere"], "apps/ matches at any depth")
+        self.assertEqual(owners("apps/github/hook.py"), [], "a line with no owners clears ownership")
+        self.assertEqual(owners("db/migrations/001.sql"), ["@acme/db"])
+        self.assertEqual(owners("src/a b.txt"), ["@spacey"])
+        self.assertEqual(codeowners.owner_label("@acme/platform-fifth"), "platform-fifth")
+        self.assertEqual(codeowners.teams_in(rules, ["web/app.js", "db/migrations/1.sql"]), ["acme/db"])
+
+    def test_codeowners_approval_groups_cover_and_unknown_teams(self) -> None:
+        activity = {
+            "reviews": [
+                {"author": "dana", "state": "APPROVED"},
+                {"author": "alex", "state": "APPROVED"},
+                {"author": "zed", "state": "APPROVED"},
+                {"author": "kim", "state": "COMMENTED"},
+            ],
+            "owners": {
+                "codeowners_path": ".github/CODEOWNERS",
+                "codeowners_text": "*  @acme/web\n/cart/ @acme/checkout\n/ghost/ @acme/ghost\n/solo/ @lee\n/free/\n",
+                "author": "alex",
+                "team_members": {"acme/checkout": ["dana"], "acme/web": ["alex", "sam"], "acme/ghost": None},
+            },
+        }
+        paths = ["cart/a.ts", "cart/b.ts", "web/x.ts", "ghost/g.ts", "solo/s.ts", "free/f.ts"]
+        model = codeowners.build_approvals(paths, activity)
+        by_label = {" or ".join(g["labels"]): g for g in model["groups"]}
+        self.assertEqual(by_label["checkout"]["status"], "approved")
+        self.assertEqual(by_label["checkout"]["approved_by"], ["dana"])
+        self.assertEqual(by_label["checkout"]["files"], ["cart/a.ts", "cart/b.ts"])
+        self.assertEqual(by_label["web"]["status"], "waiting", "the author's own approval doesn't count")
+        self.assertTrue(by_label["web"]["author_inside"])
+        self.assertEqual(by_label["ghost"]["status"], "maybe", "unreadable team members")
+        self.assertEqual(by_label["lee"]["status"], "waiting")
+        self.assertEqual(model["unowned"], ["free/f.ts"])
+        self.assertEqual((model["approved_groups"], model["total_groups"]), (1, 4))
+        self.assertEqual(model["unknown_teams"], ["acme/ghost"])
+        self.assertEqual(sorted(model["cover_labels"]), ["ghost", "lee", "web"])
+        self.assertEqual([g["status"] for g in model["groups"]], ["waiting", "waiting", "maybe", "approved"])
+        self.assertIsNone(codeowners.build_approvals(paths, {"reviews": []}), "no CODEOWNERS, no section")
+
+        html_out = codeowners.render_section_body_html(model, {"cart/a.ts": [("step-2", "Step 2: Cart")]})
+        self.assertIn("Fewest approvals that cover every waiting file", html_out)
+        self.assertIn("Approved by dana", html_out)
+        self.assertIn("their own approval doesn&#x27;t count", html_out)
+        self.assertIn('data-goto-step="step-2"', html_out)
+        chip = codeowners.render_topbar_chip_html(model, 9)
+        self.assertIn("1/4 approvals", chip)
+        self.assertIn('data-goto-index="9"', chip)
+
+    def test_board_shows_approvals_chip_page_and_owner_tags(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            res, work = self._e2e_build(tmp_path, None)
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertNotIn("data-appr-chip", (work / "review.html").read_text(encoding="utf-8"),
+                             "no CODEOWNERS in the snapshot, no chip")
+            activity = json.loads((REPO_ROOT / "examples" / "sample-activity.json").read_text(encoding="utf-8"))
+            activity["owners"] = {"codeowners_path": ".github/CODEOWNERS", "codeowners_text": "* @acme/web\n",
+                                  "author": "someone", "team_members": {"acme/web": ["reviewer"]}}
+            act_path = tmp_path / "activity.json"
+            act_path.write_text(json.dumps(activity), encoding="utf-8")
+            cmd = [sys.executable, str(SCRIPTS_DIR / "build_artifact.py"), "--manifest", str(work / "diff-manifest.json"),
+                   "--plan", str(REPO_ROOT / "examples" / "sample-plan.json"), "--assets-dir", str(REPO_ROOT / "examples"),
+                   "--activity", str(act_path), "--out", str(work / "appr.html"), "--markdown-out", str(work / "appr.md")]
+            res = subprocess.run(cmd, capture_output=True, text=True, check=False)
+            self.assertEqual(res.returncode, 0, res.stderr)
+            html_out = (work / "appr.html").read_text(encoding="utf-8")
+            md = (work / "appr.md").read_text(encoding="utf-8")
+        self.assertIn('id="step-appr" data-step-id="step-appr" data-panel-index="6"', html_out)
+        self.assertIn('class="arc-tab arc-tab-appr" data-panel-index="6"', html_out)
+        self.assertIn('id="step-mechanical" data-step-id="step-mechanical" data-panel-index="7"', html_out)
+        self.assertRegex(html_out, r'<button type="button" class="appr-chip is-wait" data-goto-index="6"')
+        self.assertLess(html_out.index("data-appr-chip"), html_out.index('id="gh-status"'))
+        self.assertIn('id="appr-data"', html_out)
+        self.assertIn("unmaze:gh-reviews", html_out, "live reviews update the approvals page")
+        self.assertIn("## Who approves what", md)
+        self.assertIn("| web | ", md)
+
+    # ---------- e2e page: reviewer wording and Before vs after ----------
+
+    def test_e2e_steps_show_where_to_look_and_before_vs_after_page(self) -> None:
+        results = self._e2e_results()
+        s1 = results["scenarios"][0]
+        s1["compare"] = True
+        s1["steps"][0].update({"look_at": "The badge next to the payment", "dont_miss": "Only one row shows",
+                               "before_gif": "media/S1-step1.gif"})
+        s1["steps"][1]["before_note"] = "The old app has no duplicate badge to show."
+        with tempfile.TemporaryDirectory() as tmp:
+            res, work = self._e2e_build(Path(tmp), results, inline_gifs=True)
+            self.assertEqual(res.returncode, 0, res.stderr)
+            html_out = (work / "review.html").read_text(encoding="utf-8")
+            md = (work / "review.md").read_text(encoding="utf-8")
+        # One row per check; the first one opens; steps say where to look and what not to miss.
+        self.assertEqual(html_out.count('name="e2e-checks" open'), 1)
+        self.assertIn('<span class="e2e-k">Where to look</span>The badge next to the payment', html_out)
+        self.assertIn("Don't miss</span>Only one row shows", html_out)
+        self.assertIn('data-e2e-pick="1"', html_out)
+        self.assertIn('class="e2e-player"', html_out)
+        # Before vs after: its own page after the checks, before the Appendix.
+        self.assertIn('id="step-cmp" data-step-id="step-cmp" data-panel-index="7"', html_out)
+        self.assertIn('id="step-mechanical" data-step-id="step-mechanical" data-panel-index="8"', html_out)
+        self.assertIn('data-default-label="Before vs after →" data-goto-index="7"', html_out)
+        cmp_html = html_out[html_out.index('id="step-cmp"'):html_out.index('id="step-mechanical"')]
+        self.assertIn('<span class="e2e-gif-label">Before</span>', cmp_html)
+        self.assertIn('<span class="e2e-gif-label">After</span>', cmp_html)
+        self.assertIn("The old app has no duplicate badge to show.", cmp_html)
+        self.assertNotIn("The webhook route answers duplicates", cmp_html, "only compared checks")
+        self.assertIn("Before vs after: 2 step(s)", md)
+
+    def test_e2e_before_gif_needs_compare(self) -> None:
+        results = self._e2e_results()
+        results["scenarios"][0]["steps"][0]["before_gif"] = "media/S1-step1.gif"
+        with tempfile.TemporaryDirectory() as tmp:
+            res, _ = self._e2e_build(Path(tmp), results)
+        self.assertEqual(res.returncode, 2)
+        self.assertIn('need `"compare": true`', res.stderr)
+
+    # ---------- refresh hook follows the pushed repo ----------
+
+    def test_refresh_hook_only_counts_real_pushes_in_the_pushed_repo(self) -> None:
+        cwd = "/work/app"
+        self.assertEqual(board_registry.push_dir("git push", cwd), cwd)
+        self.assertEqual(board_registry.push_dir("cd /work/plugin && git push -u origin main", cwd), "/work/plugin")
+        self.assertEqual(board_registry.push_dir("git -C ../lib push", cwd), "/work/lib")
+        self.assertEqual(board_registry.push_dir('cd "/a b" && git push', cwd), "/a b")
+        pushed = {"tool_response": {"stdout": "", "stderr": "To github.com:o/r.git\n   1a..2b  feat -> feat"}}
+        self.assertTrue(board_registry.push_happened(pushed))
+        self.assertTrue(board_registry.push_happened({"tool_response": {"stderr": "Everything up-to-date"}}))
+        grep_only = {"tool_response": {"stdout": "32:# `git push`, `git push -u origin x`", "stderr": ""}}
+        self.assertFalse(board_registry.push_happened(grep_only), "a command that only mentions git push")
+        self.assertTrue(board_registry.push_happened({}), "harnesses that send no output still count")
+
+    def test_e2e_affected_reruns_only_checks_whose_files_changed(self) -> None:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("e2e_runs_mod", REPO_ROOT / "skills" / "e2e" / "scripts" / "e2e_runs.py")
+        e2e_runs = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(e2e_runs)
+
+        def git(repo: Path, *args: str) -> str:
+            return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args], cwd=repo,
+                                  capture_output=True, text=True, check=True).stdout.strip()
+
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "shop"
+            (repo / "cart").mkdir(parents=True)
+            (repo / "admin").mkdir()
+            git(repo, "init", "-q", "-b", "feat")
+            (repo / "cart" / "a.ts").write_text("1\n")
+            (repo / "admin" / "b.ts").write_text("1\n")
+            git(repo, "add", ".")
+            git(repo, "commit", "-q", "-m", "one")
+            first = git(repo, "rev-parse", "HEAD")
+            folder = e2e_runs.run_dir(str(repo), None)
+            folder.mkdir(parents=True)
+            (folder / "results.json").write_text(json.dumps({"tested_sha": first, "scenarios": [
+                {"id": "S1", "files": ["cart"]}, {"id": "S2", "files": ["admin/b.ts"]}, {"id": "S3"}]}))
+            (repo / "docs").mkdir()
+            (repo / "docs" / "notes.md").write_text("x\n")
+            git(repo, "add", ".")
+            git(repo, "commit", "-q", "-m", "docs")
+            out = e2e_runs.affected(str(repo), None, first)
+            self.assertTrue(out["only_tests_or_docs"])
+            self.assertEqual(out["rerun"], [])
+            (repo / "cart" / "a.ts").write_text("2\n")
+            out = e2e_runs.affected(str(repo), None, first)
+            self.assertFalse(out["only_tests_or_docs"])
+            self.assertEqual(out["rerun"], ["S1", "S3"], "S3 lists no files, so it always runs")
+            self.assertEqual(out["keep"], ["S2"])
 
 
 if __name__ == "__main__":

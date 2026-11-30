@@ -78,6 +78,10 @@ const OVERLAY = `
       .e2e-ripple { position: fixed; z-index: 99998; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%;
         border: 3px solid #e8590c; pointer-events: none; animation: e2e-ripple .6s ease-out forwards; }
       @keyframes e2e-ripple { from { transform: scale(.4); opacity: 1; } to { transform: scale(1.6); opacity: 0; } }
+      .e2e-mark { position: fixed; z-index: 99996; box-sizing: border-box; border: 4px solid #e03131; border-radius: 10px; pointer-events: none;
+        box-shadow: 0 0 0 3px rgba(224,49,49,.18); }
+      .e2e-mark-label { position: absolute; top: -30px; left: -4px; padding: 3px 9px; border-radius: 7px; background: #e03131;
+        color: #fff; font: 700 14px/1.3 -apple-system, sans-serif; white-space: nowrap; }
       #e2e-caption { position: fixed; z-index: 99997; left: 50%; bottom: 18px; transform: translateX(-50%); max-width: 80%;
         padding: 9px 16px; border-radius: 10px; background: rgba(20,20,20,.86); color: #fff; font: 600 16px/1.35 -apple-system, sans-serif; }
     \`;
@@ -93,6 +97,21 @@ const OVERLAY = `
       move(x, y) { cursor.style.transform = "translate(" + x + "px," + y + "px)"; },
       ripple(x, y) { const r = document.createElement("div"); r.className = "e2e-ripple"; r.style.left = x + "px"; r.style.top = y + "px"; document.body.appendChild(r); setTimeout(() => r.remove(), 700); },
       say(text) { caption.textContent = text; caption.style.display = text ? "block" : "none"; },
+      // Red boxes (with an optional short label) around what the reviewer should look at.
+      mark(items) {
+        for (const { sel, label } of items) {
+          const el = document.querySelector(sel);
+          if (!el) continue;
+          const r = el.getBoundingClientRect();
+          if (r.width < 2 || r.height < 2) continue;
+          const box = document.createElement("div");
+          box.className = "e2e-mark";
+          Object.assign(box.style, { left: r.left - 10 + "px", top: r.top - 9 + "px", width: r.width + 20 + "px", height: r.height + 18 + "px" });
+          if (label) { const tag = document.createElement("span"); tag.className = "e2e-mark-label"; tag.textContent = label; box.appendChild(tag); }
+          document.body.appendChild(box);
+        }
+      },
+      unmark() { document.querySelectorAll(".e2e-mark").forEach((m) => m.remove()); },
     };
     window.__e2e.move(${VIEW.width - 140}, ${VIEW.height - 120});
   })();
@@ -142,6 +161,8 @@ function browser(send) {
       rmSync(dir, { recursive: true, force: true });
       await js(`window.__e2e.say("")`);
     },
+    async mark(items) { await js(`window.__e2e.mark(${JSON.stringify(items || [])})`); },
+    async unmark() { await js(`window.__e2e.unmark()`); },
     async click(selector) {
       const box = await js(`(() => { const el = document.querySelector(${JSON.stringify(selector)});
         if (!el) return null; el.scrollIntoView({ block: "center" }); const r = el.getBoundingClientRect();
@@ -182,16 +203,27 @@ const FILES = {
   page: "src/pages/CartPage.tsx",
 };
 
-// Each check: what we do, what a shopper should see, and how the page proves it.
+// Each check: what we do, where to look, what a shopper should see, and how the page proves it.
+// `mark` draws red boxes on the last frames of the GIF; `compare` also records the steps on the
+// shop before this PR (#version=before) for the board's "Before vs after" page.
+const BANNER = { sel: "#banner" };
+const SHIP = { sel: ".row:has(#shipping)" };
+const TOTAL = { sel: ".row:has(#total)" };
 const SCENARIOS = [
   {
     id: "S1", title: "Under $50, the banner says how much is left, and adding an item unlocks free shipping",
     why: "If the amount is wrong, shoppers either chase a goal they already hit or pay shipping they shouldn't.",
-    files: [FILES.quote, FILES.banner, FILES.totals, FILES.page], cart: "under",
+    files: [FILES.quote, FILES.banner, FILES.totals, FILES.page], cart: "under", compare: true,
     steps: [
       { action: "Open a cart with a $22.50 tote and a $15.00 mug", expected: "\"Add $12.50 more to get free shipping.\" and $5.99 shipping",
+        look_at: "The yellow banner above the items, and the Shipping line on the right",
+        dont_miss: "$12.50 is $50 minus the $37.50 in the cart",
+        mark: [{ ...BANNER, label: "Amount left" }, SHIP],
         run: async () => {}, check: (s) => s.banner === "Add $12.50 more to get free shipping." && s.shipping === "$5.99" },
-      { action: "Add a second mug with the + button", expected: "\"You've got free shipping!\", $0.00 shipping, $52.50 total",
+      { action: "Click + on the mug to add a second one", expected: "\"You've got free shipping!\", $0.00 shipping, $52.50 total",
+        look_at: "The banner turning green, then Shipping and Total on the right",
+        dont_miss: "Shipping drops to $0.00 at the same moment the banner turns green",
+        mark: [{ ...BANNER, label: "Now free" }, SHIP, TOTAL],
         run: (b) => b.click('[data-item="mug"] .plus'),
         check: (s) => s.banner === "You've got free shipping!" && s.shipping === "$0.00" && s.total === "$52.50" },
     ],
@@ -202,6 +234,9 @@ const SCENARIOS = [
     files: [FILES.quote, FILES.banner], cart: "exact",
     steps: [
       { action: "Open a cart that adds up to exactly $50.00", expected: "\"You've got free shipping!\" and $0.00 shipping",
+        look_at: "The green banner and the Shipping line",
+        dont_miss: "Exactly $50.00 already counts as free",
+        mark: [{ ...BANNER, label: "$50.00 is enough" }, SHIP],
         run: async () => {}, check: (s) => s.banner === "You've got free shipping!" && s.shipping === "$0.00" && s.total === "$50.00" },
     ],
   },
@@ -211,8 +246,12 @@ const SCENARIOS = [
     files: [FILES.quote, FILES.totals, FILES.banner], cart: "coupon",
     steps: [
       { action: "Open a $55.00 cart", expected: "\"You've got free shipping!\"",
+        look_at: "The green banner", mark: [BANNER],
         run: async () => {}, check: (s) => s.banner === "You've got free shipping!" && s.shipping === "$0.00" },
-      { action: "Apply the 10%-off coupon SAVE10", expected: "\"Add $0.50 more to get free shipping.\", $5.99 shipping, $55.49 total",
+      { action: "Type SAVE10 in the coupon box and click Apply", expected: "\"Add $0.50 more to get free shipping.\", $5.99 shipping, $55.49 total",
+        look_at: "The banner after the coupon, then Shipping and Total",
+        dont_miss: "$0.50 left is counted after the 10% discount, so shipping comes back",
+        mark: [{ ...BANNER, label: "After the coupon" }, SHIP, TOTAL],
         run: async (b) => { await b.type("#coupon", "SAVE10"); await b.click("#apply"); },
         check: (s) => s.banner === "Add $0.50 more to get free shipping." && s.shipping === "$5.99" && s.total === "$55.49" },
     ],
@@ -223,8 +262,14 @@ const SCENARIOS = [
     files: [FILES.quote, FILES.totals, FILES.banner], cart: "giftcard",
     steps: [
       { action: "Open a cart with a mug, a notebook and a $25.00 gift card", expected: "\"Add $22.50 more to get free shipping.\" even though the subtotal is $52.50",
+        look_at: "The banner and the Subtotal line",
+        dont_miss: "The subtotal is over $50, but the banner still asks for more: the gift card doesn't count",
+        mark: [{ ...BANNER, label: "Gift card left out" }, { sel: ".row:has(#subtotal)" }],
         run: async () => {}, check: (s) => s.banner === "Add $22.50 more to get free shipping." && s.shipping === "$5.99" },
-      { action: "Remove the mug and the notebook", expected: "No banner and $0.00 shipping, because nothing ships",
+      { action: "Click Remove on the mug and on the notebook", expected: "No banner and $0.00 shipping, because nothing ships",
+        look_at: "The Shipping line, with no banner above the items",
+        dont_miss: "Only the emailed gift card is left, so no shipping is charged",
+        mark: [{ ...SHIP, label: "Nothing ships" }],
         run: async (b) => { await b.click('[data-item="mug"] .remove'); await b.click('[data-item="notebook"] .remove'); },
         check: (s) => s.banner === null && s.shipping === "$0.00" && s.total === "$25.00" },
     ],
@@ -232,9 +277,12 @@ const SCENARIOS = [
   {
     id: "S5", title: "Bulky items keep their delivery fee when shipping is free",
     why: "Free shipping covers the standard fee only; dropping the bulky fee would lose money on every lamp.",
-    files: [FILES.quote, FILES.banner], cart: "bulky",
+    files: [FILES.quote, FILES.banner], cart: "bulky", compare: true,
     steps: [
       { action: "Open a cart with a $54.00 floor lamp that has a $15.00 bulky fee", expected: "\"You've got free shipping! Bulky items still have a delivery fee.\" and $15.00 shipping",
+        look_at: "The green banner's second sentence and the Shipping line",
+        dont_miss: "Shipping stays $15.00: only the standard fee is free",
+        mark: [{ ...BANNER, label: "Second sentence" }, SHIP],
         run: async () => {}, check: (s) => s.banner === "You've got free shipping! Bulky items still have a delivery fee." && s.shipping === "$15.00" },
     ],
   },
@@ -243,7 +291,10 @@ const SCENARIOS = [
     why: "Free shipping is US-only, so other countries must not be promised it.",
     files: [FILES.quote, FILES.banner, FILES.page], cart: "under",
     steps: [
-      { action: "Switch \"Ship to\" from United States to Canada", expected: "The banner disappears and shipping is $19.99",
+      { action: "Pick Canada in the \"Ship to\" menu", expected: "The banner disappears and shipping is $19.99",
+        look_at: "The Ship to menu and the Shipping line; the banner is gone",
+        dont_miss: "No free-shipping promise shows for Canada",
+        mark: [{ sel: "#country", label: "Canada" }, SHIP],
         run: (b) => b.choose("#country", "CA"), check: (s) => s.banner === null && s.shipping === "$19.99" },
     ],
   },
@@ -272,17 +323,34 @@ async function main() {
         const gif = `${sc.id}-step${i + 1}.gif`;
         await b.startRecording(step.action);
         await step.run(b);
+        await b.mark(step.mark);
         const seen = await b.read();
         await b.stopRecording(gif);
+        await b.unmark();
         const ok = step.check(seen);
         if (!ok) console.error(`${sc.id} step ${i + 1} saw ${JSON.stringify(seen)}`);
-        steps.push({ action: step.action, expected: step.expected, status: ok ? "pass" : "fail", gif: `media/${gif}` });
+        const out = { action: step.action, look_at: step.look_at, expected: step.expected, status: ok ? "pass" : "fail", gif: `media/${gif}` };
+        if (step.dont_miss) out.dont_miss = step.dont_miss;
+        steps.push(out);
+      }
+      if (sc.compare) {
+        // The same steps on the shop before this PR, with the same marks.
+        await b.open(`cart=${sc.cart}&version=before`);
+        for (const [i, step] of sc.steps.entries()) {
+          const gif = `${sc.id}-step${i + 1}-before.gif`;
+          await b.startRecording(step.action);
+          await step.run(b);
+          await b.mark(step.mark);
+          await b.stopRecording(gif);
+          await b.unmark();
+          steps[i].before_gif = `media/${gif}`;
+        }
       }
       const failed = steps.filter((s) => s.status === "fail").length;
       scenarios.push({
         id: sc.id, title: sc.title, why: sc.why, kind: "browser", status: failed ? "fail" : "pass",
         note: failed ? `${failed} step(s) showed something other than expected; see the GIF.` : "",
-        files: sc.files, steps,
+        files: sc.files, ...(sc.compare ? { compare: true } : {}), steps,
       });
       console.log(`${sc.id} ${failed ? "FAIL" : "pass"}`);
     }

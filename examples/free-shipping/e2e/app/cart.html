@@ -93,6 +93,8 @@
   };
 
   const cartName = new URLSearchParams(location.hash.slice(1)).get("cart") || "under";
+  // `#version=before` is the shop before this PR: flat shipping and no free-shipping banner.
+  const BEFORE = new URLSearchParams(location.hash.slice(1)).get("version") === "before";
   const state = {
     items: Object.entries(CARTS[cartName] || CARTS.under).map(([id, quantity]) => ({ id, quantity, ...PRODUCTS[id] })),
     coupon: null,
@@ -113,6 +115,7 @@
     if (!items.some((item) => item.kind !== "gift_card")) return { kind: "nothing_to_ship" };
     const bulkyFees = items.reduce((sum, item) => sum + (item.bulkyFeeCents || 0) * item.quantity, 0);
     if (country !== "US") return { kind: "international", costCents: INTERNATIONAL_SHIPPING_CENTS + bulkyFees };
+    if (BEFORE) return { kind: "flat", costCents: STANDARD_SHIPPING_CENTS + bulkyFees };
     const leftForFreeCents = Math.max(0, FREE_SHIPPING_MIN_CENTS - eligibleSubtotalCents(items, coupon));
     const base = leftForFreeCents === 0 ? 0 : STANDARD_SHIPPING_CENTS;
     return { kind: "domestic", costCents: base + bulkyFees, leftForFreeCents };

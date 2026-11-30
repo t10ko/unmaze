@@ -91,6 +91,22 @@ def _gif_dimensions(data: bytes) -> tuple[int, int] | None:
     return None
 
 
+def _load_gif(rel: str, base_dir: Path, where: str, key: str, errors: list[str]) -> dict[str, Any] | None:
+    if not rel:
+        return None
+    gif_path = (base_dir / rel).resolve()
+    if not gif_path.is_file():
+        errors.append(f"{where}: `{key}` file `{rel}` not found (paths are relative to the results file's folder).")
+        return None
+    data = gif_path.read_bytes()
+    return {
+        "path": str(gif_path),
+        "name": gif_path.name,
+        "sha256": hashlib.sha256(data).hexdigest(),
+        "size": _gif_dimensions(data),
+    }
+
+
 def _validate(raw: Any, base_dir: Path, errors: list[str]) -> dict[str, Any]:
     if not isinstance(raw, dict):
         errors.append("the file must hold one JSON object.")
@@ -137,7 +153,13 @@ def _validate(raw: Any, base_dir: Path, errors: list[str]) -> dict[str, Any]:
             "note": _opt_str(sc, "note", where, errors),
             "files": [],
             "steps": [],
+            "compare": False,
         }
+        compare = sc.get("compare", False)
+        if not isinstance(compare, bool):
+            errors.append(f"{where}: `compare` must be true or false.")
+        else:
+            scenario["compare"] = compare
         if scenario["status"] in ("fail", "skipped") and not scenario["note"]:
             errors.append(f"{where}: a `{scenario['status']}` scenario needs a `note` saying why.")
         raw_files = sc.get("files")
@@ -162,23 +184,16 @@ def _validate(raw: Any, base_dir: Path, errors: list[str]) -> dict[str, Any]:
                 "status": _enum(st, "status", STATUS_LABELS, st_where, errors),
                 "request": _opt_str(st, "request", st_where, errors),
                 "response": _opt_str(st, "response", st_where, errors),
-                "gif": None,
+                "look_at": _opt_str(st, "look_at", st_where, errors),
+                "dont_miss": _opt_str(st, "dont_miss", st_where, errors),
+                "before_note": _opt_str(st, "before_note", st_where, errors),
+                "gif": _load_gif(_opt_str(st, "gif", st_where, errors), base_dir, st_where, "gif", errors),
+                "before_gif": _load_gif(
+                    _opt_str(st, "before_gif", st_where, errors), base_dir, st_where, "before_gif", errors
+                ),
             }
-            gif_rel = _opt_str(st, "gif", st_where, errors)
-            if gif_rel:
-                gif_path = (base_dir / gif_rel).resolve()
-                if not gif_path.is_file():
-                    errors.append(
-                        f"{st_where}: `gif` file `{gif_rel}` not found (paths are relative to the results file's folder)."
-                    )
-                else:
-                    data = gif_path.read_bytes()
-                    step["gif"] = {
-                        "path": str(gif_path),
-                        "name": gif_path.name,
-                        "sha256": hashlib.sha256(data).hexdigest(),
-                        "size": _gif_dimensions(data),
-                    }
+            if (step["before_gif"] or step["before_note"]) and not scenario["compare"]:
+                errors.append(f"{st_where}: `before_gif`/`before_note` need `\"compare\": true` on the scenario.")
             scenario["steps"].append(step)
         results["scenarios"].append(scenario)
     return results
@@ -228,19 +243,22 @@ def prepare(
     model["scenarios"].sort(key=lambda s: _STATUS_ORDER[s["status"]])
     uploads: list[str] = []
     has_gif = False
+    pairs = 0
     for sc in model["scenarios"]:
         for st in sc["steps"]:
-            gif = st["gif"]
-            if not gif:
-                continue
-            if inline_gifs:
-                data = base64.b64encode(Path(gif["path"]).read_bytes()).decode("ascii")
-                gif["url"] = f"data:image/gif;base64,{data}"
-                continue
-            has_gif = True
-            gif["url"] = asset_urls.get(gif["sha256"])
-            if not gif["url"] and gif["path"] not in uploads:
-                uploads.append(gif["path"])
+            if sc["compare"] and (st["before_gif"] or st["before_note"]):
+                pairs += 1
+            for gif in (st["gif"], st["before_gif"]):
+                if not gif:
+                    continue
+                if inline_gifs:
+                    data = base64.b64encode(Path(gif["path"]).read_bytes()).decode("ascii")
+                    gif["url"] = f"data:image/gif;base64,{data}"
+                    continue
+                has_gif = True
+                gif["url"] = asset_urls.get(gif["sha256"])
+                if not gif["url"] and gif["path"] not in uploads:
+                    uploads.append(gif["path"])
     head = str(head_sha or "").strip().lower()
     tested = model["tested_sha"]
     model.update(
@@ -249,6 +267,7 @@ def prepare(
             "total": len(model["scenarios"]),
             "has_gif": has_gif,
             "uploads": uploads,
+            "compare_pairs": pairs,
             "head_sha": head or None,
             "stale": bool(head) and not (head.startswith(tested) or tested.startswith(head)),
         }
@@ -346,93 +365,148 @@ def _path_covers(changed_path: str, listed: str) -> bool:
     return bool(clean) and (changed_path == clean or changed_path.startswith(clean + "/"))
 
 
-def _render_step_media(sc: dict[str, Any], st: dict[str, Any], n: int) -> str:
-    parts: list[str] = []
-    gif = st["gif"]
-    if gif and gif.get("url"):
-        size = gif.get("size")
-        dims = f' width="{size[0]}" height="{size[1]}"' if size else ""
-        aspect = f"{size[0] / size[1]:.4f}" if size else "1.6000"
-        parts.append(
-            f'<figure class="visual-card e2e-gif">'
-            f'<button type="button" class="vis-zoom-btn e2e-gif-open" aria-label="Open the recording of step {n} large">'
-            f'<span class="visual-stage" style="--vis-ar: {aspect}">'
-            f'<img src="{_esc(gif["url"])}" loading="lazy" alt="Recording of step {n}: {_esc(st["action"])}"{dims}>'
-            f"</span></button>"
-            f'<figcaption class="visual-caption">{_esc(sc["title"])} · step {n}</figcaption>'
-            f"</figure>"
-        )
-    elif gif:
-        parts.append(
+COMPARE_TITLE = "Before vs after"
+
+
+def _gif_figure(gif: dict[str, Any] | None, alt: str, label: str = "") -> str:
+    """One recording: a zoomable GIF, or a placeholder until it's uploaded."""
+    if not gif:
+        return ""
+    if not gif.get("url"):
+        return (
             f'<div class="e2e-gif-wait" role="note">GIF appears after upload'
             f' <code>{_esc(gif["name"])}</code></div>'
         )
-    if st["request"] or st["response"]:
-        label = (
-            "Request and response" if st["request"] and st["response"] else ("Request" if st["request"] else "Response")
-        )
-        body = "".join(
-            f'<p class="e2e-io-label">{name}</p><pre class="e2e-pre"><code>{_esc(text)}</code></pre>'
-            for name, text in (("Request", st["request"]), ("Response", st["response"]))
-            if text
-        )
-        parts.append(
-            f'<details class="e2e-io"><summary>{label}</summary><div class="e2e-io-body">{body}</div></details>'
-        )
-    return "".join(parts)
+    size = gif.get("size")
+    dims = f' width="{size[0]}" height="{size[1]}"' if size else ""
+    aspect = f"{size[0] / size[1]:.4f}" if size else "1.6000"
+    tag = f'<span class="e2e-gif-label">{_esc(label)}</span>' if label else ""
+    return (
+        f'<figure class="visual-card e2e-gif">{tag}'
+        f'<button type="button" class="vis-zoom-btn e2e-gif-open" aria-label="Watch large: {_esc(alt)}">'
+        f'<span class="visual-stage" style="--vis-ar: {aspect}">'
+        f'<img src="{_esc(gif["url"])}" loading="lazy" alt="{_esc(alt)}"{dims}>'
+        f"</span></button>"
+        f'<figcaption class="visual-caption">{_esc(alt)}</figcaption>'
+        f"</figure>"
+    )
 
 
-def _render_card(sc: dict[str, Any], html_id: str, step_files: list[tuple[str, str, set[str]]]) -> str:
+def _io_html(st: dict[str, Any]) -> str:
+    if not (st["request"] or st["response"]):
+        return ""
+    label = "Request and response" if st["request"] and st["response"] else ("Request" if st["request"] else "Response")
+    body = "".join(
+        f'<p class="e2e-io-label">{name}</p><pre class="e2e-pre"><code>{_esc(text)}</code></pre>'
+        for name, text in (("Request", st["request"]), ("Response", st["response"]))
+        if text
+    )
+    return f'<details class="e2e-io"><summary>{label}</summary><div class="e2e-io-body">{body}</div></details>'
+
+
+def _step_lines(st: dict[str, Any]) -> str:
+    """Do / Where to look / Should see / Don't miss, in the reviewer's words."""
+    lines = [f'<p class="e2e-action"><span class="e2e-k">Do</span>{_prose(st["action"])}</p>']
+    if st.get("look_at"):
+        lines.append(f'<p class="e2e-line"><span class="e2e-k">Where to look</span>{_prose(st["look_at"])}</p>')
+    lines.append(f'<p class="e2e-line"><span class="e2e-k">Should see</span>{_prose(st["expected"])}</p>')
+    if st.get("dont_miss"):
+        lines.append(f'<p class="e2e-line e2e-miss"><span class="e2e-k">Don\'t miss</span>{_prose(st["dont_miss"])}</p>')
+    return "".join(lines)
+
+
+def _code_links(sc: dict[str, Any], step_files: list[tuple[str, str, set[str]]]) -> str:
+    hits = [
+        (sid, label)
+        for sid, label, paths in step_files
+        if any(_path_covers(p, f) for f in sc["files"] for p in paths)
+    ]
+    if not hits:
+        return ""
+    links = "".join(
+        f'<button type="button" class="inline-jump" data-goto-step="{_esc(sid)}">{_esc(label)}</button>'
+        for sid, label in hits
+    )
+    return f'<p class="e2e-proves"><span class="e2e-k">Code</span>{links}</p>'
+
+
+def _row_summary(sc: dict[str, Any], extra: str = "") -> str:
+    n = len(sc["steps"])
+    status = sc["status"]
+    return (
+        f'<summary class="e2e-row">'
+        f'<span class="e2e-dot is-{status}" aria-hidden="true"></span>'
+        f'<span class="e2e-row-title">{_prose(sc["title"])}</span>'
+        f'<span class="e2e-row-meta">{KIND_LABELS[sc["kind"]]} · {n} step{"s" if n != 1 else ""}{extra}</span>'
+        f'<span class="e2e-status is-{status}">{STATUS_LABELS[status]}</span>'
+        f"</summary>"
+    )
+
+
+def _render_card(
+    sc: dict[str, Any], html_id: str, step_files: list[tuple[str, str, set[str]]], is_open: bool
+) -> str:
+    """One check as an accordion row; inside, the steps on the left and one recording player."""
     status = sc["status"]
     note_html = ""
     if sc["note"]:
         note_label = {"fail": "Why it failed", "skipped": "Why it was skipped"}.get(status, "Note")
         note_html = f'<p class="e2e-note is-{status}"><strong>{note_label}:</strong> {_prose(sc["note"])}</p>'
 
+    has_player = any(st["gif"] for st in sc["steps"])
     steps_html: list[str] = []
+    figures: list[str] = []
+    first_media = next((i for i, st in enumerate(sc["steps"], start=1) if st["gif"]), 0)
     for n, st in enumerate(sc["steps"], start=1):
+        pick = (
+            f' data-e2e-pick="{n}" role="button" tabindex="0" aria-pressed="{"true" if n == first_media else "false"}"'
+            if st["gif"]
+            else ""
+        )
+        cam = '<span class="e2e-cam" aria-hidden="true">▶</span>' if st["gif"] else ""
         steps_html.append(
-            f'<li class="e2e-step is-{st["status"]}">'
-            f'<div class="e2e-step-row">'
+            f'<li class="e2e-step is-{st["status"]}{" has-gif" if st["gif"] else ""}"{pick}>'
             f'<span class="e2e-step-num" aria-hidden="true">{n}</span>'
-            f'<div class="e2e-step-text">'
-            f'<p class="e2e-action">{_prose(st["action"])}</p>'
-            f'<p class="e2e-expected"><span class="e2e-k">Expected</span> {_prose(st["expected"])}</p>'
-            f"</div>"
-            f'<span class="e2e-status is-{st["status"]}">{STATUS_LABELS[st["status"]]}</span>'
-            f"</div>"
-            f"{_render_step_media(sc, st, n)}"
+            f'<div class="e2e-step-text">{_step_lines(st)}{_io_html(st)}</div>'
+            f'<span class="e2e-step-side">{cam}<span class="e2e-status is-{st["status"]}">{STATUS_LABELS[st["status"]]}</span></span>'
             f"</li>"
         )
-
-    hits = [
-        (sid, label)
-        for sid, label, paths in step_files
-        if any(_path_covers(p, f) for f in sc["files"] for p in paths)
-    ]
-    proves_html = ""
-    if hits:
-        links = "".join(
-            f'<button type="button" class="inline-jump" data-goto-step="{_esc(sid)}">{_esc(label)}</button>'
-            for sid, label in hits
-        )
-        proves_html = f'<p class="e2e-proves"><span class="e2e-k">Proves the code in</span>{links}</p>'
-
+        if st["gif"]:
+            alt = f"Step {n}: {st['action']}"
+            figures.append(
+                f'<div class="e2e-frame" data-e2e-frame="{n}"{"" if n == first_media else " hidden"}>'
+                f'<p class="e2e-frame-cap">Step {n} of {len(sc["steps"])}</p>'
+                f"{_gif_figure(st['gif'], alt)}"
+                f"</div>"
+            )
+    player = f'<div class="e2e-player">{"".join(figures)}</div>' if has_player else ""
     return (
-        f'<article class="e2e-card is-{status}" id="{html_id}">'
-        f'<div class="e2e-card-head">'
-        f'<h3 class="e2e-card-title">{_prose(sc["title"])}</h3>'
-        f'<span class="e2e-card-tags">'
-        f'<span class="e2e-status is-{status}">{STATUS_LABELS[status]}</span>'
-        f'<span class="e2e-kind">{KIND_LABELS[sc["kind"]]}</span>'
-        f'<span class="e2e-id">{_esc(sc["id"])}</span>'
-        f"</span></div>"
-        f'<p class="e2e-why">{_prose(sc["why"])}</p>'
+        f'<details class="e2e-card is-{status}" id="{html_id}" name="e2e-checks"{" open" if is_open else ""}>'
+        f"{_row_summary(sc)}"
+        f'<div class="e2e-body">'
+        f'<p class="e2e-why"><span class="e2e-k">Why it matters</span>{_prose(sc["why"])}</p>'
         f"{note_html}"
+        f'<div class="e2e-split{" has-player" if has_player else ""}">'
         f'<ol class="e2e-steps">{"".join(steps_html)}</ol>'
-        f"{proves_html}"
-        f"</article>"
+        f"{player}"
+        f"</div>"
+        f"{_code_links(sc, step_files)}"
+        f"</div>"
+        f"</details>"
     )
+
+
+def _unique_ids(model: dict[str, Any], prefix: str) -> list[str]:
+    used: set[str] = set()
+    out: list[str] = []
+    for idx, sc in enumerate(model["scenarios"], start=1):
+        slug = re.sub(r"[^A-Za-z0-9_-]+", "-", sc["id"]).strip("-") or str(idx)
+        html_id = f"{prefix}-{slug}"
+        while html_id in used:
+            html_id = f"{html_id}-{idx}"
+        used.add(html_id)
+        out.append(html_id)
+    return out
 
 
 def render_section_body_html(model: dict[str, Any], step_files: list[tuple[str, str, set[str]]]) -> str:
@@ -455,31 +529,83 @@ def render_section_body_html(model: dict[str, Any], step_files: list[tuple[str, 
         if model["stale"]
         else ""
     )
-    used: set[str] = set()
-    cards: list[str] = []
-    for idx, sc in enumerate(model["scenarios"], start=1):
-        slug = re.sub(r"[^A-Za-z0-9_-]+", "-", sc["id"]).strip("-") or str(idx)
-        html_id = f"e2e-{slug}"
-        while html_id in used:
-            html_id = f"{html_id}-{idx}"
-        used.add(html_id)
-        cards.append(_render_card(sc, html_id, step_files))
+    ids = _unique_ids(model, "e2e")
+    cards = [_render_card(sc, html_id, step_files, i == 0) for i, (sc, html_id) in enumerate(zip(model["scenarios"], ids))]
     return (
         f'<h2 id="heading-e2e" class="step-title">{SECTION_TITLE}</h2>'
         f'<p class="lead-text">{_prose(model["summary"])}</p>'
         f'<p class="e2e-meta">{"".join(meta)}</p>'
         f"{stale_html}"
+        f'<p class="e2e-hint">One row per check. Open one to see its steps; pick a step to play its recording.</p>'
         f'<div class="e2e-list">{"".join(cards)}</div>'
     )
+
+
+def render_compare_tab_html(model: dict[str, Any], panel_index: int) -> str:
+    return (
+        f'<button type="button" class="arc-tab arc-tab-e2e" data-panel-index="{panel_index}">'
+        f'<span class="arc-ch-num" aria-hidden="true">⇆</span>'
+        f'<span class="arc-tab-label">{COMPARE_TITLE}</span>'
+        f'<span class="e2e-count is-skipped">{model["compare_pairs"]}</span>'
+        f"</button>"
+    )
+
+
+def render_compare_body_html(model: dict[str, Any]) -> str:
+    """Every compared step: the same recording on the base version and on this PR, side by side."""
+    ids = _unique_ids(model, "cmp")
+    cards: list[str] = []
+    first = True
+    for sc, html_id in zip(model["scenarios"], ids):
+        if not sc["compare"]:
+            continue
+        rows: list[str] = []
+        for n, st in enumerate(sc["steps"], start=1):
+            if not (st["before_gif"] or st["before_note"]):
+                continue
+            before = _gif_figure(st["before_gif"], f"Before, step {n}: {st['action']}", "Before") if st["before_gif"] else (
+                f'<div class="e2e-gif-wait is-note"><span class="e2e-gif-label">Before</span> {_prose(st["before_note"])}</div>'
+            )
+            after = _gif_figure(st["gif"], f"After, step {n}: {st['action']}", "After") or (
+                '<div class="e2e-gif-wait is-note"><span class="e2e-gif-label">After</span> No recording for this step.</div>'
+            )
+            rows.append(
+                f'<li class="cmp-step">'
+                f'<div class="cmp-text"><span class="e2e-step-num" aria-hidden="true">{n}</span>'
+                f'<div class="e2e-step-text">{_step_lines(st)}</div></div>'
+                f'<div class="cmp-pair">{before}{after}</div>'
+                f"</li>"
+            )
+        if not rows:
+            continue
+        cards.append(
+            f'<details class="e2e-card is-{sc["status"]}" id="{html_id}" name="cmp-checks"{" open" if first else ""}>'
+            f"{_row_summary(sc, f' · {len(rows)} compared')}"
+            f'<div class="e2e-body"><p class="e2e-why"><span class="e2e-k">Why it matters</span>{_prose(sc["why"])}</p>'
+            f'<ol class="cmp-steps">{"".join(rows)}</ol></div>'
+            f"</details>"
+        )
+        first = False
+    return (
+        f'<h2 id="heading-cmp" class="step-title">{COMPARE_TITLE}</h2>'
+        f'<p class="lead-text">The same steps recorded on the version before this PR and with it, side by side. '
+        f"Red marks show where to look.</p>"
+        f'<div class="e2e-list">{"".join(cards)}</div>'
+    )
+
+
+def render_compare_eyebrow_text(model: dict[str, Any]) -> str:
+    n = model["compare_pairs"]
+    return f"Visible changes · {n} step{'s' if n != 1 else ''} compared"
 
 
 def render_eyebrow_text(model: dict[str, Any]) -> str:
     return f"End-to-end checks · {_passed_phrase(model).capitalize()}"
 
 
-def render_script(panel_index: int) -> str:
+def render_script(panel_index: int, title: str = SECTION_TITLE) -> str:
     """Keep "next" buttons that lead here named after the section; the board's filter relabels them as steps."""
-    label = f"{SECTION_TITLE} →"
+    label = f"{title} →"
     return (
         "<script>(() => {"
         'const main = document.getElementById("steps-main");'
@@ -491,6 +617,34 @@ def render_script(panel_index: int) -> str:
         "fix();"
         "})();</script>"
     )
+
+
+def render_player_script() -> str:
+    """Pick a step to show its recording in the check's player; one open check at a time."""
+    return r"""<script>(() => {
+  const pick = (li) => {
+    const card = li.closest(".e2e-card");
+    if (!card) return;
+    const n = li.getAttribute("data-e2e-pick");
+    card.querySelectorAll("[data-e2e-pick]").forEach((s) => s.setAttribute("aria-pressed", String(s === li)));
+    card.querySelectorAll("[data-e2e-frame]").forEach((f) => { f.hidden = f.getAttribute("data-e2e-frame") !== n; });
+  };
+  document.addEventListener("click", (ev) => {
+    if (ev.target.closest("a, button, summary, details.e2e-io")) return;
+    const li = ev.target.closest("[data-e2e-pick]");
+    if (li) pick(li);
+  });
+  document.addEventListener("keydown", (ev) => {
+    const li = ev.target.closest && ev.target.closest("[data-e2e-pick]");
+    if (li && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); pick(li); }
+  });
+  // Browsers without exclusive <details name>: close the other checks when one opens.
+  document.querySelectorAll("details.e2e-card").forEach((d) => d.addEventListener("toggle", () => {
+    if (!d.open) return;
+    const group = d.getAttribute("name");
+    document.querySelectorAll('details.e2e-card[name="' + group + '"]').forEach((o) => { if (o !== d && o.open) o.open = false; });
+  }));
+})();</script>"""
 
 
 def _md(value: Any) -> str:
@@ -525,6 +679,8 @@ def render_markdown(model: dict[str, Any]) -> list[str]:
             result += f" (GIFs: {', '.join(gifs)})"
         lines.append(f"| {_md(sc['title'])} | {KIND_LABELS[sc['kind']]} | {result} |")
     lines.append("")
+    if model.get("compare_pairs"):
+        lines += [f"{COMPARE_TITLE}: {model['compare_pairs']} step(s) recorded before and after this PR (see the board).", ""]
     return lines
 
 
@@ -591,12 +747,9 @@ E2E_CSS = r"""
     .e2e-meta code { font-size: 0.82rem; color: var(--text); }
     .e2e-stale { max-width: none; }
 
-    .e2e-list { display: flex; flex-direction: column; gap: 0.9rem; }
+    .e2e-hint { margin: -0.4rem 0 0.8rem; font-size: 0.82rem; color: var(--muted); }
+    .e2e-list { display: flex; flex-direction: column; gap: 0.45rem; }
     .e2e-card {
-      display: flex;
-      flex-direction: column;
-      gap: 0.65rem;
-      padding: 0.9rem 1.05rem 1rem;
       border: 1px solid var(--border);
       border-inline-start: 3px solid var(--add-fg);
       border-radius: 10px;
@@ -604,9 +757,22 @@ E2E_CSS = r"""
     }
     .e2e-card.is-fail { border-inline-start-color: var(--del-fg); }
     .e2e-card.is-skipped { border-inline-start-color: var(--muted); }
-    .e2e-card-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.35rem 0.9rem; }
-    .e2e-card-title { margin: 0; font-size: 1rem; font-weight: 660; line-height: 1.4; overflow-wrap: anywhere; }
-    .e2e-card-tags { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; }
+    .e2e-row {
+      display: grid;
+      grid-template-columns: auto auto minmax(0, 1fr) auto auto;
+      align-items: center;
+      gap: 0.3rem 0.7rem;
+      padding: 0.6rem 0.9rem;
+      cursor: pointer;
+      list-style: none;
+    }
+    .e2e-row::-webkit-details-marker { display: none; }
+    .e2e-card[open] > .e2e-row { border-block-end: 1px solid var(--border); }
+    .e2e-row .e2e-dot { inline-size: 0.6rem; block-size: 0.6rem; background: var(--add-fg); }
+    .e2e-row .e2e-dot.is-fail { background: var(--del-fg); }
+    .e2e-row .e2e-dot.is-skipped { background: var(--muted); }
+    .e2e-row-title { font-size: 0.95rem; font-weight: 650; line-height: 1.4; overflow-wrap: anywhere; }
+    .e2e-row-meta { font-size: 0.76rem; color: var(--muted); white-space: nowrap; }
     .e2e-status {
       font-size: 0.66rem;
       font-weight: 700;
@@ -616,48 +782,75 @@ E2E_CSS = r"""
       border-radius: 999px;
       white-space: nowrap;
     }
-    .e2e-kind { font-size: 0.75rem; color: var(--muted); padding: 0.02rem 0.5rem; border: 1px solid var(--border); border-radius: 999px; white-space: nowrap; }
-    .e2e-id { font-family: ui-monospace, SFMono-Regular, monospace; font-size: 0.72rem; color: var(--muted); }
-    .e2e-why { margin: 0; max-width: 75ch; font-size: 0.93rem; line-height: 1.6; }
+    .e2e-body { display: flex; flex-direction: column; gap: 0.6rem; padding: 0.75rem 0.9rem 0.9rem; }
+    .e2e-why { margin: 0; max-width: 80ch; font-size: 0.9rem; line-height: 1.55; }
     .e2e-note {
       margin: 0;
-      max-width: 75ch;
-      padding: 0.5rem 0.8rem;
+      max-width: 80ch;
+      padding: 0.45rem 0.75rem;
       border-left: 3px solid var(--muted);
       border-radius: 0 6px 6px 0;
       background: var(--subtle);
-      font-size: 0.88rem;
-      line-height: 1.55;
+      font-size: 0.86rem;
+      line-height: 1.5;
     }
     .e2e-note.is-fail { border-left-color: var(--del-fg); background: var(--del-bg); }
 
-    .e2e-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
-    .e2e-step { display: flex; flex-direction: column; gap: 0.55rem; padding: 0.55rem 0.7rem; border-radius: 8px; background: var(--subtle); }
-    .e2e-step-row { display: flex; align-items: flex-start; gap: 0.6rem; }
+    .e2e-split { display: grid; gap: 0.75rem; }
+    .e2e-split.has-player { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); align-items: start; }
+    .e2e-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.35rem; }
+    .e2e-step {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      gap: 0.5rem;
+      padding: 0.45rem 0.6rem;
+      border-radius: 8px;
+      background: var(--subtle);
+      border: 1px solid transparent;
+    }
+    .e2e-step.has-gif { cursor: pointer; }
+    .e2e-step.has-gif:hover { border-color: var(--border); }
+    .e2e-step[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
     .e2e-step-num {
-      flex-shrink: 0;
-      inline-size: 1.4rem;
-      block-size: 1.4rem;
-      margin-top: 0.08rem;
+      inline-size: 1.35rem;
+      block-size: 1.35rem;
+      margin-top: 0.05rem;
       border-radius: 999px;
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      font-size: 0.72rem;
+      font-size: 0.7rem;
       font-weight: 700;
       color: var(--muted);
       background: var(--surface);
       border: 1px solid var(--border);
     }
-    .e2e-step-text { flex: 1; min-width: 0; }
-    .e2e-action { margin: 0; font-size: 0.9rem; font-weight: 600; line-height: 1.5; overflow-wrap: anywhere; }
-    .e2e-expected { margin: 0.1rem 0 0; font-size: 0.86rem; line-height: 1.5; overflow-wrap: anywhere; }
-    .e2e-step-row > .e2e-status { margin-top: 0.18rem; }
+    .e2e-step-text { min-width: 0; display: flex; flex-direction: column; gap: 0.12rem; }
+    .e2e-action { margin: 0; font-size: 0.87rem; font-weight: 620; line-height: 1.45; overflow-wrap: anywhere; }
+    .e2e-line { margin: 0; font-size: 0.83rem; line-height: 1.45; overflow-wrap: anywhere; }
+    .e2e-miss { color: var(--del-fg); }
+    .e2e-miss .e2e-k { color: var(--del-fg); }
+    .e2e-step-side { display: flex; flex-direction: column; align-items: flex-end; gap: 0.3rem; }
+    .e2e-cam { font-size: 0.65rem; color: var(--accent); }
+    .e2e-player { position: sticky; top: 4.2rem; }
+    .e2e-frame-cap { margin: 0 0 0.3rem; font-size: 0.74rem; font-weight: 650; color: var(--muted); }
 
-    .e2e-gif { max-inline-size: 760px; background: var(--surface); }
+    .e2e-gif { background: var(--surface); position: relative; }
     .e2e-gif .e2e-gif-open { display: block; inline-size: 100%; padding: 0; border: 0; border-radius: 0; background: var(--surface); cursor: zoom-in; }
-    .e2e-gif .visual-stage { max-inline-size: calc(min(60vh, 480px) * var(--vis-ar, 1.6)); }
+    .e2e-gif .visual-stage { max-inline-size: calc(min(46vh, 380px) * var(--vis-ar, 1.6)); }
     .e2e-gif .visual-caption { display: none; }
+    .e2e-gif-label {
+      position: absolute;
+      inset-block-start: 0.35rem;
+      inset-inline-start: 0.35rem;
+      z-index: 1;
+      padding: 0.05rem 0.45rem;
+      border-radius: 999px;
+      background: rgba(0, 0, 0, 0.7);
+      color: #fff;
+      font-size: 0.7rem;
+      font-weight: 700;
+    }
     .e2e-gif-wait {
       align-self: flex-start;
       display: inline-flex;
@@ -671,32 +864,38 @@ E2E_CSS = r"""
       font-size: 0.8rem;
       color: var(--muted);
     }
+    .e2e-gif-wait.is-note { position: relative; padding-top: 1.9rem; }
 
-    .e2e-io { border: 1px solid var(--border); border-radius: 7px; background: var(--surface); min-width: 0; }
-    .e2e-io > summary { padding: 0.35rem 0.65rem; font-size: 0.8rem; font-weight: 600; color: var(--muted); }
-    .e2e-io-body { padding: 0 0.65rem 0.65rem; display: flex; flex-direction: column; gap: 0.3rem; }
+    .e2e-io { border: 1px solid var(--border); border-radius: 7px; background: var(--surface); min-width: 0; margin-top: 0.3rem; }
+    .e2e-io > summary { padding: 0.3rem 0.6rem; font-size: 0.78rem; font-weight: 600; color: var(--muted); cursor: pointer; }
+    .e2e-io-body { padding: 0 0.6rem 0.6rem; display: flex; flex-direction: column; gap: 0.3rem; }
     .e2e-io-label { margin: 0.3rem 0 0; font-size: 0.68rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
     .e2e-pre {
       margin: 0;
-      max-block-size: 22rem;
+      max-block-size: 18rem;
       overflow: auto;
-      padding: 0.55rem 0.7rem;
+      padding: 0.5rem 0.65rem;
       border: 1px solid var(--border);
       border-radius: 6px;
       background: var(--subtle);
-      font-size: 0.78rem;
+      font-size: 0.76rem;
       line-height: 1.5;
       white-space: pre;
     }
+    .e2e-proves { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 0.9rem; font-size: 0.84rem; }
 
-    .e2e-proves { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 0.9rem; font-size: 0.86rem; }
+    .cmp-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.9rem; }
+    .cmp-text { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.5rem; margin-bottom: 0.45rem; }
+    .cmp-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem; align-items: start; }
 
-    /* Narrow cards: the step's status moves under its text so the text keeps the full width. */
-    @container (max-width: 560px) {
-      .e2e-card { padding: 0.8rem 0.8rem 0.9rem; }
-      .e2e-step { padding: 0.5rem 0.55rem; }
-      .e2e-step-row { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.3rem 0.55rem; }
-      .e2e-step-row > .e2e-status { grid-column: 2; justify-self: start; margin-top: 0; }
+    /* Narrow cards: steps above the player, and before above after. */
+    @container (max-width: 720px) {
+      .e2e-split.has-player { grid-template-columns: minmax(0, 1fr); }
+      .e2e-player { position: static; order: -1; }
+      .cmp-pair { grid-template-columns: minmax(0, 1fr); }
+      .e2e-row { grid-template-columns: auto auto minmax(0, 1fr) auto; }
+      .e2e-row-meta { grid-column: 3; grid-row: 2; }
+      .e2e-row > .e2e-status { grid-column: 4; grid-row: 1; }
     }
 """
 

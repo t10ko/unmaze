@@ -193,8 +193,12 @@ def render_github_dialog_html(cfg: dict[str, Any] | None) -> str:
         return ""
     return (
         '<dialog id="gh-dialog" class="gh-dialog" aria-labelledby="gh-dialog-title">'
+        '<div class="gh-resize" data-gh-resize title="Drag to resize" aria-hidden="true"></div>'
         '<div class="gh-dlg-head"><h2 id="gh-dialog-title">GitHub</h2>'
-        '<button type="button" class="gh-btn" data-gh-close aria-label="Close GitHub panel">Close ✕</button></div>'
+        '<span class="gh-dlg-actions">'
+        '<button type="button" class="gh-btn" data-gh-wide aria-pressed="false">Wider</button>'
+        '<button type="button" class="gh-btn" data-gh-close aria-label="Close GitHub panel">Close ✕</button>'
+        "</span></div>"
         '<div id="gh-dialog-body" class="gh-dlg-body"></div>'
         "</dialog>"
     )
@@ -294,8 +298,7 @@ GH_CSS = r"""
     .gh-pill.gh-wait { border-color: currentColor; }
     .gh-pill.gh-merged { border-color: currentColor; }
     .gh-conn { border-style: solid; }
-    .gh-conn.is-offline { background: var(--warn-bg); color: var(--warn-fg); border-color: transparent; }
-    .gh-conn.is-ready { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+    .gh-conn.is-offline, .gh-conn.is-ready { color: var(--muted); font-weight: 500; }
     .gh-conn.is-live { color: var(--add-fg); }
     .gh-dot { inline-size: 0.5rem; block-size: 0.5rem; border-radius: 999px; background: currentColor; flex: none; }
     .gh-conn.is-checking .gh-dot, .gh-conn.is-connecting .gh-dot { opacity: 0.45; }
@@ -307,8 +310,11 @@ GH_CSS = r"""
 
     .gh-dialog {
       margin: 0 0 0 auto;
-      inline-size: min(31rem, 100vw);
+      inline-size: min(var(--gh-w, 40rem), 100vw);
       max-inline-size: 100vw;
+      overflow-x: hidden;
+      overflow-y: auto;
+      box-sizing: border-box;
       block-size: 100dvh;
       max-block-size: 100dvh;
       padding: 0;
@@ -319,6 +325,17 @@ GH_CSS = r"""
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     }
     .gh-dialog::backdrop { background: rgba(0, 0, 0, 0.4); }
+    .gh-dialog.is-wide { --gh-w: 64rem; }
+    .gh-resize {
+      position: absolute;
+      inset-block: 0;
+      inset-inline-start: 0;
+      inline-size: 6px;
+      cursor: ew-resize;
+      z-index: 2;
+    }
+    .gh-resize:hover, .gh-resize.is-dragging { background: var(--accent-soft); }
+    .gh-dlg-actions { display: inline-flex; gap: 0.4rem; }
     .gh-dlg-head {
       position: sticky;
       top: 0;
@@ -332,7 +349,9 @@ GH_CSS = r"""
       border-block-end: 1px solid var(--border);
     }
     .gh-dlg-head h2 { margin: 0; font-size: 1rem; }
-    .gh-dlg-body { padding: 0.9rem 1rem 2.5rem; display: grid; gap: 1.25rem; font-size: 0.88rem; line-height: 1.55; }
+    .gh-dlg-body { padding: 0.9rem 1rem 2.5rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; font-size: 0.88rem; line-height: 1.55; }
+    .gh-dlg-body > * { min-width: 0; }
+    .gh-box, .gh-box p, .gh-steps li { overflow-wrap: anywhere; }
     .gh-sec { scroll-margin-top: 4rem; }
     .gh-sec h3 {
       margin: 0 0 0.5rem;
@@ -347,7 +366,9 @@ GH_CSS = r"""
     .gh-box.is-live { background: var(--add-bg); border-color: transparent; }
     .gh-box p { margin: 0.25rem 0; }
     .gh-box strong { font-size: 0.92rem; }
-    .gh-steps { margin: 0.4rem 0 0; padding-inline-start: 1.2rem; }
+    .gh-steps { margin: 0.4rem 0 0; padding-inline-start: 1.2rem; display: grid; gap: 0.2rem; }
+    .gh-steps code { font-size: 0.8em; }
+    .gh-linkbtn { appearance: none; border: 0; background: none; padding: 0; color: var(--accent); font: inherit; font-size: 0.8rem; cursor: pointer; text-decoration: underline; }
     .gh-list { list-style: none; margin: 0; padding: 0; }
     .gh-list li {
       display: flex;
@@ -680,12 +701,13 @@ GH_JS = r"""
     b.type = "button";
     b.dataset.ghOpen = "connection";
     b.appendChild(el("span", "gh-dot")).setAttribute("aria-hidden", "true");
-    let text = "Checking GitHub…", long = "";
-    if (conn.state === "live") { text = "Live"; long = conn.lastUpdate ? " · " + ago(new Date(conn.lastUpdate).toISOString()) : ""; }
+    let text = "GitHub…", long = "";
+    if (conn.state === "checking") text = "GitHub…";
+    else if (conn.state === "live") { text = "Live"; long = conn.lastUpdate ? " · " + ago(new Date(conn.lastUpdate).toISOString()) : ""; }
     else if (conn.state === "connecting") text = "Connecting to GitHub…";
     else if (conn.state === "offline" || conn.state === "ready") {
-      text = "Not connected to GitHub";
-      long = snap ? " · snapshot " + ago(snap.fetched_at) : " · no snapshot";
+      text = snap ? "Snapshot" : "No snapshot";
+      long = snap ? " · " + ago(snap.fetched_at) : "";
     }
     b.appendChild(el("span", null, text));
     if (long) b.appendChild(el("span", "gh-long gh-age", long));
@@ -837,13 +859,21 @@ GH_JS = r"""
     "unsupported-host": "Live updates work only for PRs on github.com.",
     "bad-shape": "The GitHub connector answered in a shape this board can't read.",
   };
+  const NOCONN_KEY = "unmaze-gh-no-connector";
+  function rememberNoConnector(on) {
+    try { if (on) localStorage.setItem(NOCONN_KEY, "1"); else localStorage.removeItem(NOCONN_KEY); } catch (_) {}
+  }
+  function knownNoConnector() {
+    try { return localStorage.getItem(NOCONN_KEY) === "1"; } catch (_) { return false; }
+  }
   function addConnectorSteps() {
     const wrap = el("div");
-    wrap.appendChild(el("p", "gh-sec-note", "No GitHub connector yet? Add one once:"));
+    wrap.appendChild(el("p", "gh-sec-note", "How to set it up:"));
     const ol = el("ol", "gh-steps");
-    ol.appendChild(el("li", null, "In claude.ai, open Settings → Connectors → Add custom connector."));
-    ol.appendChild(el("li", null, "Name it “" + SERVER + "” and use GitHub's MCP server: https://api.githubcopilot.com/mcp/"));
-    ol.appendChild(el("li", null, "Sign in to GitHub when asked, then reload this board."));
+    ol.appendChild(el("li", null, "An org Owner adds it once: claude.ai → Settings → Connectors → Add custom connector. On Team and Enterprise plans only Owners can add one."));
+    ol.appendChild(el("li", null, "Name: “" + SERVER + "”. URL: https://api.githubcopilot.com/mcp/"));
+    ol.appendChild(el("li", null, "Then each person opens Settings → Connectors, clicks Connect next to “" + SERVER + "” and signs in to GitHub."));
+    ol.appendChild(el("li", null, "If GitHub's sign-in fails, the Owner registers a GitHub OAuth app with callback https://claude.ai/api/mcp/auth_callback and puts its client ID and secret in the connector's advanced settings."));
     wrap.appendChild(ol);
     return wrap;
   }
@@ -858,22 +888,28 @@ GH_JS = r"""
       return box;
     }
     if (conn.state === "ready") {
-      box.className = "gh-box is-offline";
-      box.appendChild(el("strong", null, "Not connected to GitHub"));
-      box.appendChild(el("p", null, "If your claude.ai account has a connector named “" + SERVER + "”, connect it to see live reviews, checks and comments here and to comment on any line as yourself. claude.ai asks you first."));
-      const b = el("button", "gh-btn gh-btn-primary", "Connect to GitHub"); b.type = "button"; b.dataset.ghAction = "connect";
-      box.appendChild(b);
+      box.appendChild(el("strong", null, snap ? "Showing a snapshot from " + ago(snap.fetched_at) : "No GitHub snapshot"));
       box.appendChild(el("p", null, snap
-        ? "Until then you're seeing a snapshot taken " + ago(snap.fetched_at) + " (" + absTime(snap.fetched_at) + "), when this board was last built."
+        ? "Reviews, checks and comments as they were when this board was built (" + absTime(snap.fetched_at) + ")."
         : "No snapshot of reviews, checks or comments was saved when this board was built."));
+      box.appendChild(el("p", null, "Live updates need a GitHub connector in claude.ai. An org Owner adds it once, then each person signs in."));
       box.appendChild(addConnectorSteps());
+      if (knownNoConnector()) {
+        box.appendChild(el("p", "gh-sec-note", "Your last try found no “" + SERVER + "” connector in your claude.ai account."));
+        const again = el("button", "gh-linkbtn", "Try again anyway"); again.type = "button"; again.dataset.ghAction = "connect";
+        box.appendChild(again);
+      } else {
+        const b = el("button", "gh-btn", "I have a connector — connect"); b.type = "button"; b.dataset.ghAction = "connect";
+        box.appendChild(b);
+        box.appendChild(el("p", "gh-sec-note", "claude.ai asks first. If its dialog says “No matching connector found”, your org has no GitHub connector yet: close it and follow the steps above."));
+      }
       return box;
     }
     if (conn.state === "checking" || conn.state === "connecting") {
       box.appendChild(el("strong", null, conn.state === "checking" ? "Checking for a GitHub connection…" : "Connecting to GitHub…"));
       return box;
     }
-    box.appendChild(el("strong", null, "Not connected to GitHub"));
+    box.appendChild(el("strong", null, "Not live"));
     box.appendChild(el("p", null, (REASONS[conn.reason] || ("GitHub didn't answer (" + (conn.reason || "unknown") + ")."))));
     box.appendChild(el("p", null, snap
       ? "You're seeing a snapshot taken " + ago(snap.fetched_at) + " (" + absTime(snap.fetched_at) + "), when this board was last built."
@@ -1099,6 +1135,8 @@ GH_JS = r"""
   function codeOf(e) { return (e && typeof e.code === "string") ? e.code : "upstream_error"; }
   function setConn(state, reason) {
     conn.state = state; conn.reason = reason || "";
+    if (state === "live") rememberNoConnector(false);
+    else if (conn.fromClick && ["not-added", "server_not_connected", "server_not_found", "no-connectors"].includes(conn.reason)) rememberNoConnector(true);
     renderHeader();
     if (dialog.open) renderDialog();
   }
@@ -1252,6 +1290,7 @@ GH_JS = r"""
     if (key === "pr") { model.prState = out.prState; model.isDraft = out.isDraft; if (out.head) PR.head_sha = out.head; }
     else if (key === "reviews") {
       model.reviews = out.reviews;
+      document.dispatchEvent(new CustomEvent("unmaze:gh-reviews", { detail: { reviews: out.reviews } }));
       model.decision = out.decision || (model.decision === "APPROVED" || model.decision === "CHANGES_REQUESTED" ? "REVIEW_REQUIRED" : model.decision);
       reviewConv = out.reviewConversation;
     } else if (key === "threads") { model.threads = out; model.threadsTruncated = false; localThreads.length = 0; renderThreads(); }
@@ -1305,6 +1344,7 @@ GH_JS = r"""
     setConn("live");
   }
   async function connect(fromClick) {
+    conn.fromClick = !!fromClick;
     if (!cfg.live_supported) return setConn("offline", "unsupported-host");
     const api = window.claude;
     if (!api || typeof api.use !== "function") return setConn("offline", "outside");
@@ -1435,6 +1475,8 @@ GH_JS = r"""
     const jump = t.closest("[data-gh-jump]");
     if (jump) { jumpTo(parseInt(jump.dataset.ghJump, 10)); return; }
     if (t.closest("[data-gh-close]")) { dialog.close(); return; }
+    const wide = t.closest("[data-gh-wide]");
+    if (wide) { setWide(!dialog.classList.contains("is-wide")); return; }
     const act = t.closest("[data-gh-action]");
     if (act) {
       const a = act.dataset.ghAction;
@@ -1458,6 +1500,42 @@ GH_JS = r"""
     if (row && !t.closest("a")) showAddButton(row);
   });
   dialog.addEventListener("click", (e) => { if (e.target === dialog) dialog.close(); });
+  const WIDTH_KEY = "unmaze-gh-panel-width";
+  function setWide(on) {
+    dialog.classList.toggle("is-wide", on);
+    dialog.style.removeProperty("--gh-w");
+    const btn = dialog.querySelector("[data-gh-wide]");
+    if (btn) { btn.textContent = on ? "Narrower" : "Wider"; btn.setAttribute("aria-pressed", String(on)); }
+    try { localStorage.setItem(WIDTH_KEY, on ? "wide" : "normal"); } catch (_) {}
+  }
+  try {
+    const saved = localStorage.getItem(WIDTH_KEY);
+    if (saved === "wide") setWide(true);
+    else if (saved && /^\d+$/.test(saved)) dialog.style.setProperty("--gh-w", saved + "px");
+  } catch (_) {}
+  const grip = dialog.querySelector("[data-gh-resize]");
+  if (grip) {
+    grip.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      grip.classList.add("is-dragging");
+      grip.setPointerCapture(e.pointerId);
+      const move = (ev) => {
+        const w = Math.max(320, Math.min(window.innerWidth, window.innerWidth - ev.clientX));
+        dialog.classList.remove("is-wide");
+        dialog.style.setProperty("--gh-w", w + "px");
+      };
+      const up = () => {
+        grip.classList.remove("is-dragging");
+        grip.removeEventListener("pointermove", move);
+        const w = parseInt(getComputedStyle(dialog).getPropertyValue("--gh-w"), 10);
+        try { if (w) localStorage.setItem(WIDTH_KEY, String(w)); } catch (_) {}
+        const btn = dialog.querySelector("[data-gh-wide]");
+        if (btn) { btn.textContent = "Wider"; btn.setAttribute("aria-pressed", "false"); }
+      };
+      grip.addEventListener("pointermove", move);
+      grip.addEventListener("pointerup", up, { once: true });
+    });
+  }
   document.addEventListener("toggle", (e) => {
     if (e.target && e.target.matches && e.target.matches("details.hunk-disclosure")) { rowMap = null; }
   }, true);
