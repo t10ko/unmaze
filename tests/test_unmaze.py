@@ -2308,5 +2308,18 @@ class UnmazeTestSuite(unittest.TestCase):
             self.assertEqual(out["keep"], ["S2"])
 
 
+    def test_codeowners_chip_names_the_authors_own_team_first(self) -> None:
+        groups = [["@acme/platform", "@acme/platform-fifth", "@acme/dev-admins"]] * 2
+        members = {"acme/platform": ["amit", "bo"], "acme/platform-fifth": ["tigran", "narek", "lia"],
+                   "acme/dev-admins": ["tigran", "x", "y", "z", "w"], "acme/solo": ["tigran"]}
+        self.assertEqual(codeowners.plan_approvals(groups, [0, 1], members)["plan"][0]["short"], "platform",
+                         "without an author, the smallest team")
+        self.assertEqual(codeowners.plan_approvals(groups, [0, 1], members, "tigran")["plan"][0]["short"],
+                         "platform-fifth", "the author's smallest team with someone else to approve")
+        solo = [["@acme/platform", "@acme/solo"]]
+        self.assertEqual(codeowners.plan_approvals(solo, [0], members, "tigran")["plan"][0]["short"], "platform",
+                         "a team with only the author can't approve, so it isn't preferred")
+
+
 if __name__ == "__main__":
     unittest.main()

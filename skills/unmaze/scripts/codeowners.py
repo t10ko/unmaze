@@ -227,8 +227,13 @@ def _min_cover(classes: list[dict[str, Any]], pending: list[int]) -> list[dict[s
     return picked
 
 
-def _short_owner(owners: list[str], members: dict[str, list[str] | None]) -> str:
-    """The most specific owner of a class (a person, else the smallest known team) for the short chip."""
+def _short_owner(owners: list[str], members: dict[str, list[str] | None], author: str = "") -> str:
+    """The owner of a class to name in the short chip.
+
+    The author's own team comes first when someone else in it can approve, since teammates are
+    usually the quickest approvers; otherwise the most specific owner (a person, else the smallest
+    known team). Among several of the author's teams, the smallest wins.
+    """
 
     def size(o: str) -> float:
         if not is_team(o):
@@ -236,18 +241,41 @@ def _short_owner(owners: list[str], members: dict[str, list[str] | None]) -> str
         team = members.get(o.lstrip("@"))
         return len(team) if team is not None else float("inf")
 
-    return owner_label(min(owners, key=size))
+    def authors_team(o: str) -> bool:
+        team = members.get(o.lstrip("@")) if is_team(o) else None
+        if not author or not team:
+            return False
+        logins = {m.lower() for m in team}
+        return author.lower() in logins and len(logins) > 1
+
+    def only_author(o: str) -> bool:
+        if not author:
+            return False
+        if not is_team(o):
+            return o.lstrip("@").lower() == author.lower()
+        team = members.get(o.lstrip("@"))
+        return team is not None and {m.lower() for m in team} == {author.lower()}
+
+    mine = [o for o in owners if authors_team(o)]
+    others = [o for o in owners if not only_author(o)]
+    return owner_label(min(mine or others or owners, key=size))
 
 
-def _plan_out(cover: list[dict[str, Any]], members: dict[str, list[str] | None]) -> list[dict[str, Any]]:
+def _plan_out(
+    cover: list[dict[str, Any]], members: dict[str, list[str] | None], author: str = ""
+) -> list[dict[str, Any]]:
     return [
-        {"owners": c["owners"], "labels": [owner_label(o) for o in c["owners"]], "short": _short_owner(c["owners"], members)}
+        {
+            "owners": c["owners"],
+            "labels": [owner_label(o) for o in c["owners"]],
+            "short": _short_owner(c["owners"], members, author),
+        }
         for c in cover
     ]
 
 
 def plan_approvals(
-    groups_owners: list[list[str]], pending: list[int], members: dict[str, list[str] | None]
+    groups_owners: list[list[str]], pending: list[int], members: dict[str, list[str] | None], author: str = ""
 ) -> dict[str, Any]:
     """The fewest approvals that cover every pending group, and the best plan without catch-all owners.
 
@@ -263,10 +291,10 @@ def plan_approvals(
     alt = None
     if catch_all:
         alt_classes = _owner_classes(groups_owners, pending, set(catch_all))
-        alt = _plan_out(_min_cover(alt_classes, pending), members) if alt_classes else None
+        alt = _plan_out(_min_cover(alt_classes, pending), members, author) if alt_classes else None
     return {
         "needed": len(plan),
-        "plan": _plan_out(plan, members),
+        "plan": _plan_out(plan, members, author),
         "catch_all": catch_all,
         "catch_all_labels": [owner_label(o) for o in catch_all],
         "alt_plan": alt,
@@ -337,7 +365,7 @@ def build_approvals(paths: list[str], activity: dict[str, Any] | None) -> dict[s
     out_groups.sort(key=lambda g: (order[g["status"]], -len(g["files"]), g["labels"]))
 
     pending = [i for i, g in enumerate(out_groups) if g["status"] != "approved"]
-    plans = plan_approvals([g["owners"] for g in out_groups], pending, members)
+    plans = plan_approvals([g["owners"] for g in out_groups], pending, members, author)
 
     return {
         "codeowners_path": str(info.get("codeowners_path") or ".github/CODEOWNERS"),
@@ -673,7 +701,26 @@ def render_script() -> str:
     return Array.isArray(team) ? team.some((m) => m.toLowerCase() === login.toLowerCase()) : null;
   };
   const size = (o) => { const n = name(o); if (!n.includes("/")) return 1; const t = data.members[n]; return Array.isArray(t) ? t.length : Infinity; };
-  const shortOf = (owners) => label(owners.reduce((best, o) => (size(o) < size(best) ? o : best)));
+  // The author's own team first when someone else in it can approve; else the most specific owner.
+  const authorsTeam = (o) => {
+    const n = name(o); const t = n.includes("/") ? data.members[n] : null;
+    if (!data.author || !Array.isArray(t)) return false;
+    const logins = new Set(t.map((m) => String(m).toLowerCase()));
+    return logins.has(String(data.author).toLowerCase()) && logins.size > 1;
+  };
+  const onlyAuthor = (o) => {
+    const n = name(o); const a = String(data.author || "").toLowerCase();
+    if (!a) return false;
+    if (!n.includes("/")) return n.toLowerCase() === a;
+    const t = data.members[n];
+    return Array.isArray(t) && t.length > 0 && t.every((m) => String(m).toLowerCase() === a);
+  };
+  const shortOf = (owners) => {
+    const mine = owners.filter(authorsTeam);
+    const others = owners.filter((o) => !onlyAuthor(o));
+    const pool = mine.length ? mine : others.length ? others : owners;
+    return label(pool.reduce((best, o) => (size(o) < size(best) ? o : best)));
+  };
   function classes(pending, exclude) {
     const hits = new Map();
     for (const i of pending) {
