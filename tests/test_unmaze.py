@@ -17,6 +17,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -2311,6 +2312,147 @@ class UnmazeTestSuite(unittest.TestCase):
             self.assertFalse(out["only_tests_or_docs"])
             self.assertEqual(out["rerun"], ["S1", "S3"], "S3 lists no files, so it always runs")
             self.assertEqual(out["keep"], ["S2"])
+
+    E2E_PLAN = """## Scenarios
+
+### S1 — The banner says how much is left
+- Why: shoppers see the goal.
+- Kind: browser
+- Files: cart
+- Setup: Seed A:
+  1. Insert the cart rows.
+- Compare: yes
+- Steps:
+  1. Open the cart. → Look at: the banner → Expected: "Add $12.50 more" → Don't miss: none
+  2. Remove the mug. → Look at: the banner
+     → Expected: "Add $27.50 more" → Don't miss: none
+- Check the truth: none needed
+
+### S2 — Admin totals
+- Why: admins see totals.
+- Kind: browser
+- Files: admin
+- Compare: no
+- Steps:
+  1. Open admin. → Expected: totals
+
+### S3 — The quote API answers
+- Why: the app reads it.
+- Kind: api
+- Files: cart
+- Steps:
+  1. Call the quote API → Expected: 200
+
+## Variants the code branches on
+- none
+"""
+
+    def _e2e_runs_module(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("e2e_runs_mod", REPO_ROOT / "skills" / "e2e" / "scripts" / "e2e_runs.py")
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod
+
+    def _e2e_repo(self, tmp: str):
+        def git(repo: Path, *args: str) -> str:
+            return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args], cwd=repo,
+                                  capture_output=True, text=True, check=True).stdout.strip()
+        repo = Path(tmp) / "shop"
+        (repo / "cart").mkdir(parents=True)
+        (repo / "admin").mkdir()
+        git(repo, "init", "-q", "-b", "feat")
+        (repo / "cart" / "a.ts").write_text("1\n")
+        (repo / "admin" / "b.ts").write_text("1\n")
+        git(repo, "add", ".")
+        git(repo, "commit", "-q", "-m", "one")
+        return repo, git
+
+    def test_e2e_plan_parsing_reads_steps_kind_and_compare(self) -> None:
+        e2e_runs = self._e2e_runs_module()
+        blocks = e2e_runs.scenario_blocks(self.E2E_PLAN)
+        self.assertEqual(list(blocks), ["S1", "S2", "S3"])
+        self.assertNotIn("## Variants", blocks["S3"])
+        steps = e2e_runs.scenario_steps(blocks["S1"])
+        self.assertEqual(len(steps), 2, "the Setup's numbered list is not a step")
+        self.assertIn('Expected: "Add $27.50 more"', steps[1], "a wrapped step keeps its continuation line")
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "scenarios.md").write_text(self.E2E_PLAN)
+            plan = e2e_runs.load_plan(Path(tmp))
+            (Path(tmp) / "scenarios.md").write_text(self.E2E_PLAN.replace("- Why: shoppers see the goal.", "- Why:  shoppers\n  see the goal."))
+            rewrapped = e2e_runs.load_plan(Path(tmp))
+        self.assertEqual((plan["S1"]["kind"], plan["S1"]["compare"]), ("browser", True))
+        self.assertEqual((plan["S2"]["compare"], plan["S3"]["kind"]), (False, "api"))
+        self.assertEqual(plan["S1"]["hash"], rewrapped["S1"]["hash"], "re-wrapping a line keeps the plan hash")
+
+    def test_e2e_triage_keeps_only_what_the_planner_explains(self) -> None:
+        e2e_runs = self._e2e_runs_module()
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, git = self._e2e_repo(tmp)
+            first = git(repo, "rev-parse", "HEAD")
+            folder = e2e_runs.run_dir(str(repo), None)
+            folder.mkdir(parents=True)
+            plan = self.E2E_PLAN.replace("## Variants", "### S4 — New check\n- Kind: browser\n- Steps:\n  1. Open it. → Look at: x → Expected: y\n\n## Variants")
+            (folder / "scenarios.md").write_text(plan)
+            (folder / "results.json").write_text(json.dumps({"tested_sha": first, "scenarios": [
+                {"id": "S1", "status": "pass", "files": ["cart"]}, {"id": "S2", "status": "pass", "files": ["admin"]},
+                {"id": "S3", "status": "fail", "files": ["cart"]}]}))
+            (repo / "cart" / "a.ts").write_text("2\n")
+            answer = ("## Scenarios\n### S4 — New check\n\n## Run again or keep\n"
+                      "- S1 — keep — the change only renames a local variable the banner never shows\n"
+                      "- S3 - keep -\n")
+            out = e2e_runs.triage(str(repo), None, first, answer)
+            self.assertEqual(out["files_would_rerun"], ["S1", "S3"])
+            self.assertEqual(out["run"], ["S3", "S4"], "a keep without a reason runs again; S4 is new")
+            self.assertEqual([(k["id"], k["by"]) for k in out["keep"]], [("S2", "files"), ("S1", "behavior")])
+            self.assertIn("S1 (the change only renames", out["carried_note"])
+            self.assertEqual(json.loads((folder / "rerun.json").read_text())["run"], ["S3", "S4"])
+            self.assertEqual(e2e_runs.triage(str(repo), None, first, "no decisions at all")["undecided"], ["S1", "S3"])
+
+    def test_e2e_preflight_gif_plan_and_before_reuse(self) -> None:
+        e2e_runs = self._e2e_runs_module()
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, git = self._e2e_repo(tmp)
+            head = git(repo, "rev-parse", "HEAD")
+            folder = e2e_runs.run_dir(str(repo), None)
+            (folder / "media").mkdir(parents=True)
+            (folder / "scenarios.md").write_text(self.E2E_PLAN)
+            downloads = Path(tmp) / "dl"
+            downloads.mkdir()
+            out = e2e_runs.preflight(str(repo), None, "http://127.0.0.1:9", None, None,
+                                     ["seed=true", "user=exit 3"], [], downloads)
+            self.assertFalse(out["ok"])
+            self.assertTrue(any("does not answer" in p for p in out["problems"]))
+            self.assertTrue(any("Check `user` failed" in p for p in out["problems"]))
+            self.assertEqual([c["ok"] for c in out["checks"]], [True, False])
+            rows = {r["id"]: r for r in out["browser"]}
+            self.assertEqual(out["other"], ["S3"])
+            self.assertEqual(rows["S1"]["gifs"], ["S1-step1.gif", "S1-step2.gif"])
+            self.assertEqual(rows["S1"]["before"], "record")
+            self.assertNotIn("before", rows["S2"], "no before GIFs without Compare: yes")
+            self.assertTrue(any("S2 step 1 names no 'Look at'" in w for w in out["warnings"]))
+
+            # "Before" GIFs are reused only for the same base commit and the same plan.
+            for name in ("S1-step1-before.gif", "S1-step2-before.gif"):
+                (folder / "media" / name).write_bytes(self.TINY_GIF)
+            self.assertEqual(e2e_runs.before_done(str(repo), None, "S1", "abc1234"), [])
+            rows = {r["id"]: r for r in e2e_runs.preflight(str(repo), None, "http://127.0.0.1:9", None, "abc1234", [], [], downloads)["browser"]}
+            self.assertEqual(rows["S1"]["before"], "reuse")
+            rows = {r["id"]: r for r in e2e_runs.preflight(str(repo), None, "http://127.0.0.1:9", None, "def5678", [], [], downloads)["browser"]}
+            self.assertEqual(rows["S1"]["before"], "record", "a new base commit needs new before GIFs")
+            (folder / "scenarios.md").write_text(self.E2E_PLAN.replace("Open the cart.", "Open the cart page."))
+            rows = {r["id"]: r for r in e2e_runs.preflight(str(repo), None, "http://127.0.0.1:9", None, "abc1234", [], [], downloads)["browser"]}
+            self.assertEqual(rows["S1"]["before"], "record", "a changed step needs new before GIFs")
+
+            # GIFs older than the preflight don't count for a scenario being run again; reused before GIFs do.
+            (folder / "scenarios.md").write_text(self.E2E_PLAN)
+            e2e_runs.preflight(str(repo), None, "http://127.0.0.1:9", None, "abc1234", [], [], downloads)
+            pre = json.loads((folder / "preflight.json").read_text())
+            pre["started_at"] = time.time() + 5
+            (folder / "preflight.json").write_text(json.dumps(pre))
+            (folder / "media" / "S1-step1.gif").write_bytes(self.TINY_GIF)
+            gifs = e2e_runs.missing_gifs(str(repo), None, ["S1"])
+            self.assertEqual(gifs["S1"], {"missing": ["S1-step1.gif", "S1-step2.gif"], "missing_before": []})
 
 
     def test_codeowners_chip_names_the_authors_own_team_first(self) -> None:

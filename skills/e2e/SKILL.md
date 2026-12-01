@@ -6,7 +6,7 @@ license: MIT
 compatibility: Requires Python 3.9+ and git, the Claude in Chrome extension for browser scenarios, and gh for GitHub PRs.
 metadata:
   author: t10ko
-  version: "0.17.2"
+  version: "0.18.0"
 ---
 
 # unmaze:e2e — Test the Change Like a Senior QA, Then Show It
@@ -38,6 +38,8 @@ call in this skill.
 - `scenarios.md`: the QA plan, with steps exact enough to repeat without this conversation.
 - `results.json`: the latest run, in the format of `<SKILL_DIR>/../unmaze/references/e2e-results.md`.
 - `media/`: one GIF per browser step.
+- `before.json`: which base commit each scenario's "before" GIFs show, so reruns keep them.
+- `preflight.json`, `rerun.json`: the last preflight, and the last rerun's run/keep decision.
 
 Only the QA subagent writes `scenarios.md`: never edit a step or its Expected yourself, least of
 all to make a run pass. When the requirements change (the user answers a question, the ticket
@@ -81,6 +83,9 @@ Change
 - What the user asked for: <exact quotes, or "none">.
 - Existing scenarios: <"none", or the titles already in scenarios.md>. Number new scenarios from
   the next free S number and never repeat an existing one.
+- Saved scenarios this range may affect (reruns only): <"none", or
+  <saved>the `e2e_runs.py blocks` output for them</saved>>. For each one, decide whether this
+  range can change anything its steps do or show (see "Run again or keep" below).
 
 Isolation
 - Judge only from the diff, the code, the ticket(s) and the user's words above.
@@ -152,6 +157,15 @@ important scenarios first:
 
 ## Not tested end to end
 - <anything that can't be tested this way, and why>
+
+## Run again or keep
+(Only when saved scenarios are listed above; one line for each of them.)
+- S<n> — run again — <the step that can show a difference, and why>
+- S<n> — keep — <what this range changes, and why nothing that scenario's steps do or show can differ>
+
+Keep a scenario only when you are sure: the changed code is never reached by its steps, or changes
+only something they never show (a comment, a log line, a field nothing reads, an internal name).
+When unsure, run again.
 ```
 
 ## Step 2 — Run
@@ -166,20 +180,56 @@ the user and stop.
 
 Never put tokens, cookies, passwords or real customer data in `results.json` or a GIF.
 
+**Preflight, before any runner starts.** Most lost time in a run is a runner finding out halfway
+that the app, the data or an account isn't ready. Check it all once:
+
+```bash
+python3 "<SKILL_DIR>/scripts/e2e_runs.py" preflight --url <app URL> [--base-url <base version URL>] \
+  [--check "<name>=<command that exits 0 only when it's ready>" ...] [--ids <the scenarios to run>]
+```
+
+- It proves the app answers and is served from this worktree, and the base version from another
+  one. A port another worktree or person holds is a problem to report, never one to take over.
+- Add one `--check` for each thing the scenarios' Setup lines need that the project notes say how
+  to verify: each seed is loaded, each test account the steps sign in as exists, each flag is set.
+- It lists, per browser scenario, the GIF each step must produce and its `before` (`reuse` when
+  the "before" GIFs already show this base commit, else `record`).
+
+Fix everything it reports, then run it again, before starting any runner.
+
+**Seeds and order.** Read every scenario's Setup once and group the scenarios by the data they
+need. Load each seed once, before the first scenario that uses it, never per scenario. A scenario
+whose Setup changes shared data or services mid-run (rewrites rows other scenarios read, pauses a
+service, flips a flag) runs alone, after the scenarios it would disturb, and restores what it
+changed.
+
+**Two lanes at once.** Chrome records one GIF per tab group, and every subagent of this
+conversation shares that group, so two browser runners at once would mix their recordings:
+browser scenarios run one at a time. Scenarios that need no Chrome don't have to wait for them:
+
+- **Browser lane:** one scenario at a time (below).
+- **API and job lane:** at the same time, one background subagent (Agent tool, `run_in_background`,
+  a fast model) runs every api and job scenario in plan order, with the same notes and rules.
+  A scenario that runs alone, or that changes data a browser scenario in the queue reads, waits
+  and runs between browser scenarios instead.
+
 - **Browser, one scenario per subagent:** the browser work is the most expensive part of a run,
   because every screenshot and page read stays in the context that does it. Run each browser
-  scenario in its own fresh subagent (Agent tool, a fast model such as Sonnet), one at a time,
-  since there is one Chrome. Give it the scenario block from `scenarios.md`, the project notes,
-  the app URL, `$E2E_DIR` and the steps below, and take back only each step's status, what it saw
-  in one line, and the GIF paths. Don't drive Chrome from the main conversation.
+  scenario in its own fresh subagent (Agent tool, a fast model such as Sonnet), one at a time.
+  Give it the scenario block from `scenarios.md`, the project notes, the app URL, `$E2E_DIR`, the
+  GIF names from the preflight and the steps below, and take back only each step's status, what
+  it saw in one line, and the GIF paths. Don't drive Chrome from the main conversation.
 
   For each step, in the user's Chrome through the Claude in Chrome tools:
-  1. Start a GIF recording with `gif_creator`, take a screenshot (`scale: 0.5`), and do the action.
+  1. Start a GIF recording with `gif_creator`, then `computer` `wait` 0.3 seconds for the first
+     frame, and do the action. The recording takes a frame on each click, key, navigation and
+     wait; a screenshot or a JavaScript call may add none. Take a screenshot (`scale: 0.5`) only
+     to look at the page.
   2. Draw the red marks on the spot the step's "Look at" names: run the text of
      `<SKILL_DIR>/scripts/mark.js` once per page load with the JavaScript tool, then call
      `__unmazeMark([{ sel: "<css selector>", label: "<2–4 words>" }])` (or `{ text: "<exact
-     visible text>" }` when there is no stable selector). Then take the result screenshot, so the
-     last frames show the marks.
+     visible text>" }` when there is no stable selector). Then `computer` `wait` 0.3 seconds, so
+     the last frame shows the marks.
   3. Stop the recording, export it with `download: true` and filename
      `<scenario-id>-step<N>.gif`, `clear` the frames, and call `__unmazeUnmark()`. Move the GIF
      into `media/`:
@@ -192,8 +242,25 @@ Never put tokens, cookies, passwords or real customer data in `results.json` or 
   `ref_id`), not the whole page and not the picture alone. A browser step is `pass` only when its
   GIF is in `media/`. If Claude in Chrome isn't connected, ask the user to connect it; meanwhile
   run the other scenarios.
-- **Before vs after (`Compare: yes`):** after the scenario passes, run the same steps with the
-  same marks on the base version of the app and save them as `<scenario-id>-step<N>-before.gif`.
+
+  Each tool call is a round trip: send the calls you can already predict together in one
+  `browser_batch` (for example start, wait and the action; or stop, export, clear and unmark).
+  When the scenario is done, check its GIFs and re-record any step `gifs` lists before returning,
+  so no step comes back without its recording:
+
+  ```bash
+  python3 "<SKILL_DIR>/scripts/e2e_runs.py" gifs <scenario-id>
+  ```
+- **Before vs after (`Compare: yes`):** when the preflight says `before: reuse`, the "before" GIFs
+  (and the `before_note` of steps without one) already show this base version: keep them. When it
+  says `record`, after the scenario passes, run the same steps with the same marks on the base
+  version of the app and save them
+  as `<scenario-id>-step<N>-before.gif`, then record which base commit they show:
+
+  ```bash
+  python3 "<SKILL_DIR>/scripts/e2e_runs.py" before-done <scenario-id> --base-sha <preflight base_sha>
+  ```
+
   The project notes say how to run the base version (for example a second worktree at the base
   commit on another port). If they don't, or it can't start, give each step a `before_note` saying
   why instead of a GIF.
@@ -247,19 +314,36 @@ Any later session can repeat the checks without this conversation. See where the
 python3 "<SKILL_DIR>/scripts/e2e_runs.py" status
 ```
 
-1. If commits since `tested_sha` change any file other than tests, run Step 1 with Range
-   `<tested_sha>..working tree` and the existing scenario titles filled in. Insert its `###`
-   scenarios word for word at the end of `## Scenarios` in `scenarios.md`, and its lines under the
-   matching `## Variants…` and `## Not tested…` headings. Change nothing else.
-2. Find what to run again, so unchanged checks aren't paid for twice:
+A rerun pays only for what the new commits can change: first by file, then by behavior.
+
+1. Find the saved scenarios whose files changed:
 
    ```bash
    python3 "<SKILL_DIR>/scripts/e2e_runs.py" affected --since <tested_sha>
    ```
 
-   Run the scenarios in `rerun` and every new one, as in Step 2. Keep the results and GIFs of the
-   scenarios in `keep`: no file they exercise changed. When `only_tests_or_docs` is true, run
-   nothing and only update `tested_sha`. Say in `summary` which checks were carried over.
-3. Make sure the app runs the commit you are testing, then rewrite `results.json` and check it as
-   in Step 3.
-4. Report each new FAIL or `skipped` scenario to the user.
+   When `only_tests_or_docs` is true, run nothing, only update `tested_sha`, and say so in
+   `summary`. Scenarios in `keep` carry over: no file they exercise changed.
+2. Run Step 1 with Range `<tested_sha>..working tree`, the existing scenario titles, and the
+   `rerun` scenarios filled in as "Saved scenarios this range may affect":
+
+   ```bash
+   python3 "<SKILL_DIR>/scripts/e2e_runs.py" blocks <the rerun ids>
+   ```
+
+   Save its whole answer to `$E2E_DIR/rerun-answer.md`. Insert its `###` scenarios word for word at
+   the end of `## Scenarios` in `scenarios.md`, and its lines under the matching `## Variants…` and
+   `## Not tested…` headings. Change nothing else.
+3. Turn the planner's "Run again or keep" into the run list:
+
+   ```bash
+   python3 "<SKILL_DIR>/scripts/e2e_runs.py" triage --since <tested_sha> --answer "$E2E_DIR/rerun-answer.md"
+   ```
+
+   It writes `rerun.json`: `run` (the scenarios to run again, plus every new one), and `keep`,
+   each with why it carries over. A scenario the planner didn't decide runs again.
+4. Make sure the app runs the commit you are testing, then run the `run` scenarios as in Step 2,
+   starting with the preflight (`--ids` with the `run` list). Copy each kept scenario's result
+   and GIFs over unchanged, and put the triage's `carried_note` in `summary`.
+5. Rewrite `results.json` and check it as in Step 3. Report each new FAIL or `skipped` scenario to
+   the user.
