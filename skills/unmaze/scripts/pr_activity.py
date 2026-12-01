@@ -336,8 +336,12 @@ def fetch_pr_activity(
     *,
     cwd: str | None = None,
     runner: Callable[..., subprocess.CompletedProcess[str]] | None = None,
+    owners: bool = True,
 ) -> dict[str, Any] | None:
-    """Ask `gh` for the PR's reviews, checks and comments. Returns None on any failure."""
+    """Ask `gh` for the PR's reviews, checks and comments. Returns None on any failure.
+
+    `owners=False` skips the CODEOWNERS and team lookups (a snapshot-only refresh doesn't need them).
+    """
     parts = parse_pr_url(pr_url)
     if not parts:
         return None
@@ -362,7 +366,7 @@ def fetch_pr_activity(
     except json.JSONDecodeError:
         return None
     activity = normalize_graphql(data)
-    if activity is not None:
+    if activity is not None and owners:
         activity["owners"] = fetch_owners(parts, activity.get("base_sha"), activity.get("author"), cwd=cwd, runner=run)
     return activity
 

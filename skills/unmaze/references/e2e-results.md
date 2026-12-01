@@ -47,7 +47,7 @@ The `unmaze:e2e` skill writes this file, and any other tool (or person) that ran
 
 GIFs are never embedded in the board (the page is capped at 16 MB); they live in the Artifact's asset store.
 
-1. Build with `--e2e-results <file> --asset-urls "$WORK_DIR/asset-urls.json"`. GIFs with no URL yet show "GIF appears after upload", and the build prints `e2e-uploads=[...]` (absolute paths) plus a `capabilities=` object that includes `"assets": {}`.
+1. Build with `--e2e-results <file> --asset-urls "$WORK_DIR/asset-urls.json"`. GIFs with no URL yet show "GIF appears after upload", and the build prints `e2e-uploads=[...]` (absolute paths) plus a `capabilities=` object that includes `"assets": {}` (and `mcp` and `db` for a GitHub PR).
 2. Publish the board with that `capabilities` object.
 3. Upload the listed files with the `Artifact` tool (`action: "publish"`, `url`, `asset: true`, `file_paths`, up to 25 per call).
 4. Record each returned URL by the file's sha256: `python3 scripts/e2e_results.py record-urls --asset-urls "$WORK_DIR/asset-urls.json" "<file>=<url>" ...` (merges with what's there; only `https://` and `/_blob/` URLs are used).

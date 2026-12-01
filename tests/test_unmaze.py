@@ -5,8 +5,11 @@ Arc chapters, concept modals, visual annotation overlays, and XSS safety.
 
 from __future__ import annotations
 
+import contextlib
 import copy
 import base64
+import io
+import shutil
 import hashlib
 import json
 from pathlib import Path
@@ -1443,6 +1446,8 @@ class UnmazeTestSuite(unittest.TestCase):
 
         caps = github_panel.github_capabilities()
         self.assertEqual(caps["mcp"]["servers"][0]["server"], "GitHub")
+        self.assertEqual(caps["db"], {"rules": [{"path": "", "read": "view", "write": "admin"}]},
+                         "viewers read the snapshot doc, only editors write it")
         self.assertIn("add_comment_to_pending_review", caps["mcp"]["servers"][0]["tools"])
 
         # A board that isn't about a GitHub PR gets none of it; a PR without a snapshot still gets the header.
@@ -2024,17 +2029,19 @@ class UnmazeTestSuite(unittest.TestCase):
         self.assertEqual(model["unowned"], ["free/f.ts"])
         self.assertEqual((model["approved_groups"], model["total_groups"]), (1, 4))
         self.assertEqual(model["unknown_teams"], ["acme/ghost"])
-        self.assertEqual(sorted(model["cover_labels"]), ["ghost", "lee", "web"])
+        self.assertEqual(model["needed"], 3, "web, lee and the maybe-approved ghost group each need their own owner")
+        self.assertEqual(sorted(c["labels"][0] for c in model["plan"]), ["ghost", "lee", "web"])
+        self.assertIsNone(model["alt_plan"], "no owner is on every waiting group")
         self.assertEqual([g["status"] for g in model["groups"]], ["waiting", "waiting", "maybe", "approved"])
         self.assertIsNone(codeowners.build_approvals(paths, {"reviews": []}), "no CODEOWNERS, no section")
 
         html_out = codeowners.render_section_body_html(model, {"cart/a.ts": [("step-2", "Step 2: Cart")]})
-        self.assertIn("Fewest approvals that cover every waiting file", html_out)
+        self.assertIn("Fewest approvals that cover everything left: 3", html_out)
         self.assertIn("Approved by dana", html_out)
         self.assertIn("their own approval doesn&#x27;t count", html_out)
         self.assertIn('data-goto-step="step-2"', html_out)
         chip = codeowners.render_topbar_chip_html(model, 9)
-        self.assertIn("1/4 approvals", chip)
+        self.assertIn(">Needs 3 approvals<", chip)
         self.assertIn('data-goto-index="9"', chip)
 
     def test_board_shows_approvals_chip_page_and_owner_tags(self) -> None:
@@ -2042,7 +2049,7 @@ class UnmazeTestSuite(unittest.TestCase):
             tmp_path = Path(tmp)
             res, work = self._e2e_build(tmp_path, None)
             self.assertEqual(res.returncode, 0, res.stderr)
-            self.assertNotIn("data-appr-chip", (work / "review.html").read_text(encoding="utf-8"),
+            self.assertNotIn('class="appr-chip', (work / "review.html").read_text(encoding="utf-8"),
                              "no CODEOWNERS in the snapshot, no chip")
             activity = json.loads((REPO_ROOT / "examples" / "sample-activity.json").read_text(encoding="utf-8"))
             activity["owners"] = {"codeowners_path": ".github/CODEOWNERS", "codeowners_text": "* @acme/web\n",
@@ -2065,6 +2072,149 @@ class UnmazeTestSuite(unittest.TestCase):
         self.assertIn("unmaze:gh-reviews", html_out, "live reviews update the approvals page")
         self.assertIn("## Who approves what", md)
         self.assertIn("| web | ", md)
+
+    def test_codeowners_exact_cover_interchangeable_owners_and_catch_all(self) -> None:
+        text = (
+            "* @fig/platform @fig/platform-fifth @fig/dev-admins\n"
+            "/docs/ @fig/dev @fig/dev-admins\n"
+            "/apps/issues/tests/ @fig/platform @fig/platform-fifth @fig/data-engine @fig/dev-admins\n"
+        )
+        members = {"fig/platform": ["a", "b", "c", "d"], "fig/platform-fifth": ["tigran", "e"],
+                   "fig/dev-admins": ["x", "y"], "fig/dev": ["a", "b", "c", "d", "e", "f"], "fig/data-engine": ["q"]}
+        activity = {"reviews": [], "owners": {"codeowners_path": ".github/CODEOWNERS", "codeowners_text": text,
+                                              "author": "tigran", "team_members": members}}
+        paths = [f"apps/x{i}.py" for i in range(40)] + ["docs/plan.md", "apps/issues/tests/t.py"]
+        model = codeowners.build_approvals(paths, activity)
+        self.assertEqual(model["total_groups"], 3)
+        self.assertEqual(model["needed"], 1, "one dev-admins approval covers all three groups")
+        self.assertEqual(codeowners.plan_text(model["plan"]), "dev-admins")
+        self.assertEqual(model["catch_all_labels"], ["dev-admins"])
+        self.assertEqual(codeowners.plan_text(model["alt_plan"]), "platform or platform-fifth, plus dev",
+                         "owners covering the same groups are one choice")
+        self.assertEqual(codeowners.chip_text(model), "Needs dev-admins")
+        self.assertEqual(codeowners.summary_sentences(model), [
+            "One approval covers everything: dev-admins.",
+            "Without dev-admins: platform or platform-fifth, plus dev.",
+        ])
+        self.assertEqual(codeowners.render_eyebrow_text(model), "Approvals · 1 still needed")
+        badge = codeowners.render_sidebar_tab_html(model, 4)
+        self.assertIn('title="1 approval still needed"', badge)
+        self.assertIn(">1</span>", badge)
+        page = codeowners.render_section_body_html(model, {})
+        self.assertIn("One approval covers everything: <strong>dev-admins</strong>.", page)
+        self.assertIn("Without dev-admins: <strong>platform or platform-fifth</strong>, plus <strong>dev</strong>.", page)
+        chip = codeowners.render_topbar_chip_html(model, 4)
+        self.assertIn('<span class="appr-text">Needs dev-admins</span>', chip)
+        self.assertIn('title="One approval covers everything: dev-admins. Without dev-admins:', chip)
+
+        # Without the catch-all team: two approvals, the chip names the smallest team of each choice.
+        activity["owners"]["codeowners_text"] = text.replace(" @fig/dev-admins", "")
+        no_admins = codeowners.build_approvals(paths, activity)
+        self.assertEqual(no_admins["needed"], 2)
+        self.assertIsNone(no_admins["alt_plan"])
+        self.assertEqual(codeowners.chip_text(no_admins), "Needs platform-fifth + dev")
+
+        # One approval from someone in platform-fifth and dev covers everything.
+        activity["reviews"] = [{"author": "e", "state": "APPROVED"}]
+        done = codeowners.build_approvals(paths, activity)
+        self.assertEqual(done["needed"], 0)
+        self.assertEqual(codeowners.chip_text(done), "Owners approved")
+        self.assertIn('class="appr-chip is-ok"', codeowners.render_topbar_chip_html(done, 4))
+        self.assertIn(">✓</span>", codeowners.render_sidebar_tab_html(done, 4))
+
+        # Exact, not greedy: the owner covering the most groups is not part of the best plan.
+        groups = [["@a", "@b"], ["@a", "@c"], ["@b"], ["@c"]]
+        plan = codeowners.plan_approvals(groups, [0, 1, 2, 3], {})
+        self.assertEqual([c["labels"] for c in plan["plan"]], [["b"], ["c"]])
+        many = codeowners.plan_approvals([["@a"], ["@b"], ["@c"], ["@d"]], [0, 1, 2, 3], {})
+        self.assertEqual(codeowners.chip_text({"total_groups": 4, **many}), "Needs 4 approvals")
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_review_pill_hidden_next_to_the_approvals_chip(self) -> None:
+        cases = {
+            "approved": {"decision": "APPROVED", "reviews": [{"state": "APPROVED"}]},
+            "required": {"decision": "REVIEW_REQUIRED", "reviews": []},
+            "none": {"decision": None, "reviews": []},
+            "changes": {"decision": "CHANGES_REQUESTED", "reviews": [{"state": "CHANGES_REQUESTED"}]},
+            "merged": {"prState": "MERGED", "decision": "APPROVED", "reviews": []},
+        }
+        script = github_panel.REVIEW_PILL_JS + (
+            "const cases = " + json.dumps(cases) + ";\n"
+            "const out = {};\n"
+            "for (const [k, m] of Object.entries(cases)) {\n"
+            "  const a = reviewPillFor(m, true), b = reviewPillFor(m, false);\n"
+            "  out[k] = [a && a.text, b && b.text];\n"
+            "}\n"
+            "console.log(JSON.stringify(out));\n"
+        )
+        res = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=False)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertEqual(json.loads(res.stdout), {
+            "approved": [None, "Approved"],
+            "required": [None, "Review required"],
+            "none": [None, "No reviews yet"],
+            "changes": ["Changes requested", "Changes requested"],
+            "merged": ["Merged", "Merged"],
+        })
+
+    def test_snapshot_doc_cli_fetches_trims_and_names_the_pr(self) -> None:
+        big = "y" * 4000
+        graphql = {"data": {"repository": {"pullRequest": {
+            "number": 7, "state": "OPEN", "isDraft": False, "reviewDecision": "REVIEW_REQUIRED", "headRefOid": "d" * 40,
+            "latestReviews": {"nodes": [{"author": {"login": "maya"}, "state": "APPROVED",
+                                         "submittedAt": "2026-01-02T00:00:00Z", "url": None}]},
+            "reviewRequests": {"nodes": []}, "reviews": {"nodes": []},
+            "comments": {"nodes": [{"author": {"login": "sam"}, "body": big, "createdAt": "2026-01-01T00:00:00Z", "url": None}] * 40},
+            "reviewThreads": {"pageInfo": {"hasNextPage": False}, "nodes": [
+                {"id": f"T{i}", "path": "a.ts", "line": i + 1, "diffSide": "RIGHT", "isResolved": i % 2 == 0,
+                 "isOutdated": False, "subjectType": "LINE",
+                 "comments": {"nodes": [{"author": {"login": "maya"}, "body": big, "createdAt": "2026-01-02T00:00:00Z", "url": None}] * 3}}
+                for i in range(80)
+            ]},
+            "commits": {"nodes": [{"commit": {"oid": "d" * 40, "statusCheckRollup": {"state": "PENDING", "contexts": {
+                "pageInfo": {"hasNextPage": False},
+                "nodes": [{"__typename": "CheckRun", "name": "lint", "status": "COMPLETED", "conclusion": "FAILURE", "detailsUrl": None}],
+            }}}}]},
+        }}}}
+        calls: list[list[str]] = []
+
+        def runner(cmd, **_kwargs):
+            calls.append(cmd)
+            if cmd[:3] == ["gh", "api", "graphql"]:
+                return subprocess.CompletedProcess(args=cmd, returncode=0, stdout=json.dumps(graphql), stderr="")
+            return subprocess.CompletedProcess(args=cmd, returncode=1, stdout="", stderr="not stubbed")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "doc.json"
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                code = github_panel.main(["snapshot-doc", "--pr", "https://github.com/Acme/Shop/pull/7", "--out", str(out)],
+                                         runner=runner)
+            self.assertEqual(code, 0)
+            raw = out.read_bytes()
+            doc = json.loads(raw)
+        self.assertEqual(len(calls), 1, "a snapshot-only refresh skips the CODEOWNERS and team lookups")
+        self.assertEqual(doc["pr"], "Acme/Shop#7")
+        self.assertEqual(doc["reviews"][0]["author"], "maya")
+        self.assertEqual(doc["checks"]["summary"]["failed"], 1)
+        self.assertTrue(doc["trimmed"])
+        self.assertLessEqual(len(raw), github_panel.SNAPSHOT_DOC_MAX_BYTES, "fits the store's document cap")
+        self.assertNotIn("owners", doc, "CODEOWNERS text never goes into the shared doc")
+        line = buf.getvalue().strip()
+        self.assertEqual(len(line.splitlines()), 1)
+        self.assertIn("Snapshot doc for Acme/Shop#7", line)
+        self.assertIn("1 approved, checks 0 passed / 1 failed / 0 running", line)
+        self.assertIn("collection=github doc_id=snapshot", line)
+
+        failing = lambda cmd, **_k: subprocess.CompletedProcess(args=cmd, returncode=1, stdout="", stderr="auth")  # noqa: E731
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(github_panel.main(["snapshot-doc", "--pr", "https://github.com/a/b/pull/1",
+                                                "--out", str(Path(tmp) / "x.json")], runner=failing), 1)
+
+    def test_board_listens_for_the_snapshot_doc(self) -> None:
+        self.assertIn('db.doc("github/snapshot").onSnapshot', github_panel.GH_JS)
+        self.assertIn('"unmaze:gh-reviews"', github_panel.GH_JS.split("function adoptSnapshot", 1)[1])
+        self.assertNotIn("when this board was", github_panel.GH_JS, "the snapshot can be newer than the build")
 
     # ---------- e2e page: reviewer wording and Before vs after ----------
 

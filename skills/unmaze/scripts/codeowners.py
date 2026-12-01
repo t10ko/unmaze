@@ -18,7 +18,9 @@ from __future__ import annotations
 
 import argparse
 import html
+import itertools
 import json
+import math
 import re
 import sys
 from pathlib import Path
@@ -182,6 +184,95 @@ def _owner_covers(owner: str, login: str, members: dict[str, list[str] | None]) 
     return login.lower() in {m.lower() for m in team}
 
 
+MAX_EXACT_COMBOS = 200_000
+
+
+def _owner_classes(
+    groups_owners: list[list[str]], pending: list[int], exclude: set[str]
+) -> list[dict[str, Any]] | None:
+    """Owners of the pending groups, merged when they cover the same groups ("platform or platform-fifth").
+
+    Ordered by groups covered (most first), then first appearance. None when some pending group
+    has no owner left after `exclude`.
+    """
+    hits: dict[str, set[int]] = {}
+    for i in pending:
+        usable = [o for o in groups_owners[i] if o not in exclude]
+        if not usable:
+            return None
+        for o in usable:
+            hits.setdefault(o, set()).add(i)
+    classes: dict[frozenset[int], dict[str, Any]] = {}
+    for o, covered in hits.items():
+        classes.setdefault(frozenset(covered), {"owners": [], "hits": frozenset(covered)})["owners"].append(o)
+    return sorted(classes.values(), key=lambda c: -len(c["hits"]))
+
+
+def _min_cover(classes: list[dict[str, Any]], pending: list[int]) -> list[dict[str, Any]]:
+    """Exact fewest classes covering every pending group; greedy once the search would get too big."""
+    need = set(pending)
+    tried = 0
+    for k in range(1, len(classes) + 1):
+        tried += math.comb(len(classes), k)
+        if tried > MAX_EXACT_COMBOS:
+            break
+        for combo in itertools.combinations(classes, k):
+            if need <= set().union(*(c["hits"] for c in combo)):
+                return list(combo)
+    left, picked = set(need), []
+    while left:
+        best = max(classes, key=lambda c: len(c["hits"] & left))
+        picked.append(best)
+        left -= best["hits"]
+    return picked
+
+
+def _short_owner(owners: list[str], members: dict[str, list[str] | None]) -> str:
+    """The most specific owner of a class (a person, else the smallest known team) for the short chip."""
+
+    def size(o: str) -> float:
+        if not is_team(o):
+            return 1
+        team = members.get(o.lstrip("@"))
+        return len(team) if team is not None else float("inf")
+
+    return owner_label(min(owners, key=size))
+
+
+def _plan_out(cover: list[dict[str, Any]], members: dict[str, list[str] | None]) -> list[dict[str, Any]]:
+    return [
+        {"owners": c["owners"], "labels": [owner_label(o) for o in c["owners"]], "short": _short_owner(c["owners"], members)}
+        for c in cover
+    ]
+
+
+def plan_approvals(
+    groups_owners: list[list[str]], pending: list[int], members: dict[str, list[str] | None]
+) -> dict[str, Any]:
+    """The fewest approvals that cover every pending group, and the best plan without catch-all owners.
+
+    A catch-all owner is listed on every pending group (like an admins team), so one approval
+    from them covers everything; `alt_plan` says what it takes without them (None when it can't
+    be done or there is no catch-all).
+    """
+    if not pending:
+        return {"needed": 0, "plan": [], "catch_all": [], "catch_all_labels": [], "alt_plan": None}
+    classes = _owner_classes(groups_owners, pending, set()) or []
+    plan = _min_cover(classes, pending)
+    catch_all = [o for c in classes if len(pending) > 1 and len(c["hits"]) == len(pending) for o in c["owners"]]
+    alt = None
+    if catch_all:
+        alt_classes = _owner_classes(groups_owners, pending, set(catch_all))
+        alt = _plan_out(_min_cover(alt_classes, pending), members) if alt_classes else None
+    return {
+        "needed": len(plan),
+        "plan": _plan_out(plan, members),
+        "catch_all": catch_all,
+        "catch_all_labels": [owner_label(o) for o in catch_all],
+        "alt_plan": alt,
+    }
+
+
 def build_approvals(paths: list[str], activity: dict[str, Any] | None) -> dict[str, Any] | None:
     """Group the changed files by owners and work out the approval state from the snapshot.
 
@@ -245,29 +336,15 @@ def build_approvals(paths: list[str], activity: dict[str, Any] | None) -> dict[s
     order = {"waiting": 0, "maybe": 1, "approved": 2}
     out_groups.sort(key=lambda g: (order[g["status"]], -len(g["files"]), g["labels"]))
 
-    # Fewest owners covering every group that still needs an approval (greedy set cover).
     pending = [i for i, g in enumerate(out_groups) if g["status"] != "approved"]
-    cover: list[str] = []
-    left = set(pending)
-    while left:
-        best, best_hits = None, set()
-        for i in left:
-            for o in out_groups[i]["owners"]:
-                hits = {j for j in left if o in out_groups[j]["owners"]}
-                if len(hits) > len(best_hits) or (len(hits) == len(best_hits) and best and o < best):
-                    best, best_hits = o, hits
-        if not best:
-            break
-        cover.append(best)
-        left -= best_hits
+    plans = plan_approvals([g["owners"] for g in out_groups], pending, members)
 
     return {
         "codeowners_path": str(info.get("codeowners_path") or ".github/CODEOWNERS"),
         "author": author,
         "groups": out_groups,
         "unowned": unowned,
-        "cover": cover,
-        "cover_labels": [owner_label(o) for o in cover],
+        **plans,
         "approved_groups": sum(1 for g in out_groups if g["status"] == "approved"),
         "total_groups": len(out_groups),
         "unknown_teams": sorted(t for t, v in members.items() if v is None),
@@ -288,40 +365,81 @@ def _esc(value: Any) -> str:
 def _tone(model: dict[str, Any]) -> str:
     if not model["total_groups"]:
         return "none"
-    return "ok" if model["approved_groups"] == model["total_groups"] else "wait"
+    return "wait" if model["needed"] else "ok"
 
 
 def _owners_text(labels: list[str]) -> str:
     return labels[0] if len(labels) == 1 else ", ".join(labels[:-1]) + " or " + labels[-1]
 
 
-def render_topbar_chip_html(model: dict[str, Any], panel_index: int) -> str:
-    """Always-visible chip in the top bar: approvals so far and who's still needed."""
-    tone = _tone(model)
+def plan_text(plan: list[dict[str, Any]]) -> str:
+    """`platform or platform-fifth, plus dev`: one approval from each part."""
+    return ", plus ".join(" or ".join(c["labels"]) for c in plan)
+
+
+def chip_text(model: dict[str, Any]) -> str:
+    """The top-bar chip: who is still needed, in at most two names."""
     if not model["total_groups"]:
-        text, long = "No code owners", ""
+        return "No code owners"
+    if not model["needed"]:
+        return "Owners approved"
+    if model["needed"] <= 2:
+        return "Needs " + " + ".join(c["short"] for c in model["plan"])
+    return f'Needs {model["needed"]} approvals'
+
+
+def summary_sentences(model: dict[str, Any]) -> list[str]:
+    """Plain-text lead for the page, the chip's tooltip and the Markdown summary."""
+    if not model["total_groups"]:
+        return ["No changed file has a code owner, so any reviewer the repo accepts can approve."]
+    if not model["needed"]:
+        return ["Every group of code owners has approved."]
+    rest = " left" if model["approved_groups"] else ""
+    if model["needed"] == 1:
+        out = [f"One approval covers everything{rest}: {plan_text(model['plan'])}."]
     else:
-        text = f'{model["approved_groups"]}/{model["total_groups"]} approvals'
-        long = " · waiting on " + " + ".join(model["cover_labels"]) if model["cover_labels"] else " · all owners approved"
+        out = [f"Fewest approvals that cover everything{rest}: {model['needed']} — {plan_text(model['plan'])}."]
+    if model.get("alt_plan"):
+        out.append(f"Without {_owners_text(model['catch_all_labels'])}: {plan_text(model['alt_plan'])}.")
+    return out
+
+
+def _plan_html(plan: list[dict[str, Any]]) -> str:
+    return ", plus ".join(f"<strong>{_esc(' or '.join(c['labels']))}</strong>" for c in plan)
+
+
+def render_topbar_chip_html(model: dict[str, Any], panel_index: int) -> str:
+    """Always-visible chip in the top bar: who is still needed; details in the tooltip and the page."""
+    tone = _tone(model)
+    text = chip_text(model)
+    tip = " ".join(summary_sentences(model))
     ico = "✓" if tone == "ok" else "◷"
     return (
         f'<button type="button" class="appr-chip is-{tone}" data-goto-index="{panel_index}" '
-        f'data-appr-chip aria-label="{_esc(text + long)}: open {SECTION_TITLE}">'
+        f'data-appr-chip title="{_esc(tip)}" aria-label="{_esc(text)}: open {SECTION_TITLE}">'
         f'<span class="appr-ico" aria-hidden="true">{ico}</span>'
         f'<span class="appr-text">{_esc(text)}</span>'
-        f'<span class="appr-long">{_esc(long)}</span>'
         f"</button>"
     )
 
 
+def _badge(model: dict[str, Any]) -> tuple[str, str]:
+    if not model["total_groups"]:
+        return "—", "No code owners"
+    if not model["needed"]:
+        return "✓", "All code owners approved"
+    n = model["needed"]
+    return str(n), f"{n} approval{'s' if n != 1 else ''} still needed"
+
+
 def render_sidebar_tab_html(model: dict[str, Any], panel_index: int) -> str:
     tone = _tone(model)
-    count = f'{model["approved_groups"]}/{model["total_groups"]}' if model["total_groups"] else "—"
+    count, tip = _badge(model)
     return (
         f'<button type="button" class="arc-tab arc-tab-appr" data-panel-index="{panel_index}">'
         f'<span class="arc-ch-num" aria-hidden="true">✓</span>'
         f'<span class="arc-tab-label">{SECTION_TITLE}</span>'
-        f'<span class="appr-count is-{tone}">{count}</span>'
+        f'<span class="appr-count is-{tone}" title="{_esc(tip)}" aria-label="{_esc(tip)}">{count}</span>'
         f"</button>"
     )
 
@@ -373,15 +491,22 @@ def render_section_body_html(model: dict[str, Any], file_steps: dict[str, list[t
             f'<ul>{"".join(f"<li><code>{_esc(p)}</code></li>" for p in model["unowned"])}</ul></details>'
             f"</article>"
         )
-    if model["cover_labels"]:
-        summary = (
-            f'<p class="lead-text">Fewest approvals that cover every waiting file: '
-            f'<strong>{_esc(" + ".join(model["cover_labels"]))}</strong>.</p>'
+    if model["needed"]:
+        rest = " left" if model["approved_groups"] else ""
+        lead = (
+            f"One approval covers everything{rest}: {_plan_html(model['plan'])}."
+            if model["needed"] == 1
+            else f"Fewest approvals that cover everything{rest}: {model['needed']} — {_plan_html(model['plan'])}."
         )
-    elif model["total_groups"]:
-        summary = '<p class="lead-text">Every group of code owners has approved.</p>'
+        summary = f'<p class="lead-text">{lead}</p>'
+        if model.get("alt_plan"):
+            summary += (
+                f'<p class="appr-alt">Without {_esc(_owners_text(model["catch_all_labels"]))}: '
+                f'{_plan_html(model["alt_plan"])}.</p>'
+            )
     else:
-        summary = '<p class="lead-text">No changed file has a code owner, so any reviewer the repo accepts can approve.</p>'
+        summary = f'<p class="lead-text">{_esc(summary_sentences(model)[0])}</p>'
+    summary = f"<div data-appr-summary>{summary}</div>"
     unknown = ""
     if model["unknown_teams"]:
         unknown = (
@@ -402,7 +527,10 @@ def render_section_body_html(model: dict[str, Any], file_steps: dict[str, list[t
 def render_eyebrow_text(model: dict[str, Any]) -> str:
     if not model["total_groups"]:
         return "Approvals · no code owners"
-    return f'Approvals · {model["approved_groups"]} of {model["total_groups"]} groups approved'
+    if not model["needed"]:
+        return "Approvals · all owners approved"
+    n = model["needed"]
+    return f"Approvals · {n} still needed"
 
 
 def file_owner_map(model: dict[str, Any]) -> dict[str, list[str]]:
@@ -418,7 +546,7 @@ def render_data_script(model: dict[str, Any]) -> str:
     payload = {
         "author": model["author"],
         "files": file_owner_map(model),
-        "groups": [{"owners": g["owners"], "labels": g["labels"]} for g in model["groups"]],
+        "groups": [{"owners": g["owners"], "status": g["status"]} for g in model["groups"]],
         "members": model.get("team_members") or {},
     }
     data = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
@@ -426,9 +554,7 @@ def render_data_script(model: dict[str, Any]) -> str:
 
 
 def render_markdown(model: dict[str, Any]) -> list[str]:
-    lines = [f"## {SECTION_TITLE}", ""]
-    if model["cover_labels"]:
-        lines += [f"Fewest approvals that cover every waiting file: **{' + '.join(model['cover_labels'])}**.", ""]
+    lines = [f"## {SECTION_TITLE}", "", " ".join(summary_sentences(model)), ""]
     lines += ["| Needs one approval from | Files | Status |", "| :--- | ---: | :--- |"]
     for g in model["groups"]:
         state = STATUS_TEXT[g["status"]] + (f" by {', '.join(g['approved_by'])}" if g["approved_by"] else "")
@@ -461,8 +587,7 @@ APPR_CSS = r"""
     .appr-chip:hover { border-color: var(--text); }
     .appr-chip.is-ok { color: var(--add-fg); border-color: currentColor; }
     .appr-chip.is-wait { color: var(--warn-fg); border-color: currentColor; }
-    .appr-long { font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
-    @media (max-width: 760px) { .appr-long { display: none; } }
+    .appr-alt { margin: 0.1rem 0 0.6rem; color: var(--muted); }
     .arc-tab-appr { margin-top: 0.45rem; }
     .appr-count {
       flex-shrink: 0;
@@ -520,7 +645,10 @@ APPR_CSS = r"""
 
 
 def render_script() -> str:
-    """Owner tags on file cards, and approval states that follow live reviews from the GitHub panel."""
+    """Owner tags on file cards, and approvals that follow newer reviews (live connector or snapshot doc).
+
+    The plan logic mirrors `plan_approvals` so the chip, badge and page agree with the build.
+    """
     return r"""<script>(() => {
   const el = document.getElementById("appr-data");
   if (!el) return;
@@ -535,28 +663,134 @@ def render_script() -> str:
     tag.title = "Needs one approval from " + labels.join(" or ");
     wrap.appendChild(tag);
   });
-  // Live reviews from the GitHub panel: recompute which groups an approval now covers.
+  const name = (o) => o.replace(/^@/, "");
+  const label = (o) => { const n = name(o); return n.includes("/") ? n.slice(n.indexOf("/") + 1) : n; };
+  // true / false, or null when the owner is a team whose members can't be read.
   const covers = (owner, login) => {
-    const name = owner.replace(/^@/, "");
-    if (!name.includes("/")) return name.toLowerCase() === login.toLowerCase();
-    const team = data.members[name];
-    return Array.isArray(team) && team.some((m) => m.toLowerCase() === login.toLowerCase());
+    const n = name(owner);
+    if (!n.includes("/")) return n.toLowerCase() === login.toLowerCase();
+    const team = data.members[n];
+    return Array.isArray(team) ? team.some((m) => m.toLowerCase() === login.toLowerCase()) : null;
   };
-  document.addEventListener("unmaze:gh-reviews", (ev) => {
-    const reviews = (ev.detail && ev.detail.reviews) || [];
-    const approvers = reviews.filter((r) => r && r.state === "APPROVED" && r.author !== data.author).map((r) => r.author);
-    data.groups.forEach((g, i) => {
-      const by = approvers.filter((a) => g.owners.some((o) => covers(o, a)));
-      const card = document.querySelector('[data-appr-group="' + i + '"]');
-      if (!card || !by.length) return;
-      card.className = "appr-group is-approved";
-      const st = card.querySelector("[data-appr-state]");
-      if (st) { st.className = "appr-state is-approved"; st.textContent = "Approved by " + by.join(", "); }
+  const size = (o) => { const n = name(o); if (!n.includes("/")) return 1; const t = data.members[n]; return Array.isArray(t) ? t.length : Infinity; };
+  const shortOf = (owners) => label(owners.reduce((best, o) => (size(o) < size(best) ? o : best)));
+  function classes(pending, exclude) {
+    const hits = new Map();
+    for (const i of pending) {
+      const usable = data.groups[i].owners.filter((o) => !exclude.has(o));
+      if (!usable.length) return null;
+      usable.forEach((o) => { if (!hits.has(o)) hits.set(o, new Set()); hits.get(o).add(i); });
+    }
+    const byKey = new Map();
+    hits.forEach((set, o) => {
+      const key = [...set].sort((a, b) => a - b).join(",");
+      if (!byKey.has(key)) byKey.set(key, { owners: [], hits: set });
+      byKey.get(key).owners.push(o);
     });
-    const done = document.querySelectorAll(".appr-group.is-approved[data-appr-group]").length;
-    const chip = document.querySelector("[data-appr-chip] .appr-text");
-    if (chip && data.groups.length) chip.textContent = done + "/" + data.groups.length + " approvals";
-  });
+    return [...byKey.values()].sort((a, b) => b.hits.size - a.hits.size);
+  }
+  function minCover(list, pending) {
+    const full = (combo) => pending.every((i) => combo.some((c) => c.hits.has(i)));
+    let budget = 200000, found = null;
+    const pickFrom = (start, k, combo) => {
+      if (found || budget <= 0) return;
+      if (combo.length === k) { budget -= 1; if (full(combo)) found = combo.slice(); return; }
+      for (let j = start; j < list.length && !found; j++) { combo.push(list[j]); pickFrom(j + 1, k, combo); combo.pop(); }
+    };
+    for (let k = 1; k <= list.length && !found && budget > 0; k++) pickFrom(0, k, []);
+    if (found) return found;
+    const left = new Set(pending), picked = [];
+    while (left.size) {
+      const best = list.reduce((a, b) => ([...b.hits].filter((i) => left.has(i)).length > [...a.hits].filter((i) => left.has(i)).length ? b : a));
+      picked.push(best); best.hits.forEach((i) => left.delete(i));
+    }
+    return picked;
+  }
+  const out = (cover) => cover.map((c) => ({ labels: c.owners.map(label), short: shortOf(c.owners) }));
+  function plan(pending) {
+    if (!pending.length) return { needed: 0, plan: [], catchAll: [], alt: null };
+    const list = classes(pending, new Set()) || [];
+    const best = minCover(list, pending);
+    const catchAll = pending.length > 1 ? list.filter((c) => c.hits.size === pending.length).flatMap((c) => c.owners) : [];
+    let alt = null;
+    if (catchAll.length) { const rest = classes(pending, new Set(catchAll)); alt = rest ? out(minCover(rest, pending)) : null; }
+    return { needed: best.length, plan: out(best), catchAll: catchAll.map(label), alt };
+  }
+  const orText = (labels) => labels.length === 1 ? labels[0] : labels.slice(0, -1).join(", ") + " or " + labels[labels.length - 1];
+  const planText = (p) => p.map((c) => c.labels.join(" or ")).join(", plus ");
+  function strongPlan(parent, p) {
+    p.forEach((c, i) => {
+      if (i) parent.appendChild(document.createTextNode(", plus "));
+      const s = document.createElement("strong"); s.textContent = c.labels.join(" or "); parent.appendChild(s);
+    });
+  }
+  function apply(reviews) {
+    const approvers = reviews.filter((r) => r && r.state === "APPROVED" && r.author !== data.author).map((r) => String(r.author));
+    data.groups.forEach((g, i) => {
+      const by = [], maybe = [];
+      approvers.forEach((a) => {
+        const answers = g.owners.map((o) => covers(o, a));
+        if (answers.includes(true)) by.push(a); else if (answers.includes(null)) maybe.push(a);
+      });
+      g.status = by.length ? "approved" : maybe.length ? "maybe" : "waiting";
+      const card = document.querySelector('[data-appr-group="' + i + '"]');
+      if (!card) return;
+      card.className = "appr-group is-" + g.status;
+      const st = card.querySelector("[data-appr-state]");
+      if (!st) return;
+      st.className = "appr-state is-" + g.status;
+      st.textContent = by.length ? "Approved by " + by.join(", ")
+        : maybe.length ? "Maybe approved by " + maybe.join(", ") + " (team list unreadable)" : "Waiting";
+    });
+    if (!data.groups.length) return;
+    const pending = data.groups.map((g, i) => (g.status === "approved" ? -1 : i)).filter((i) => i >= 0);
+    const anyDone = pending.length < data.groups.length;
+    const p = plan(pending);
+    const rest = anyDone ? " left" : "";
+    const lead = p.needed === 0 ? "Every group of code owners has approved."
+      : p.needed === 1 ? "One approval covers everything" + rest + ": " + planText(p.plan) + "."
+      : "Fewest approvals that cover everything" + rest + ": " + p.needed + " — " + planText(p.plan) + ".";
+    const altText = p.alt ? "Without " + orText(p.catchAll) + ": " + planText(p.alt) + "." : "";
+    const box = document.querySelector("[data-appr-summary]");
+    if (box) {
+      const lp = document.createElement("p"); lp.className = "lead-text";
+      if (p.needed === 0) lp.textContent = lead;
+      else {
+        lp.appendChild(document.createTextNode(p.needed === 1 ? "One approval covers everything" + rest + ": "
+          : "Fewest approvals that cover everything" + rest + ": " + p.needed + " — "));
+        strongPlan(lp, p.plan); lp.appendChild(document.createTextNode("."));
+      }
+      const nodes = [lp];
+      if (p.alt) {
+        const ap = document.createElement("p"); ap.className = "appr-alt";
+        ap.appendChild(document.createTextNode("Without " + orText(p.catchAll) + ": "));
+        strongPlan(ap, p.alt); ap.appendChild(document.createTextNode("."));
+        nodes.push(ap);
+      }
+      box.replaceChildren(...nodes);
+    }
+    const tone = p.needed ? "wait" : "ok";
+    const text = !p.needed ? "Owners approved" : p.needed <= 2 ? "Needs " + p.plan.map((c) => c.short).join(" + ") : "Needs " + p.needed + " approvals";
+    const chip = document.querySelector("[data-appr-chip]");
+    if (chip) {
+      chip.className = "appr-chip is-" + tone;
+      chip.title = lead + (altText ? " " + altText : "");
+      chip.setAttribute("aria-label", text + ": open Who approves what");
+      const ico = chip.querySelector(".appr-ico"); if (ico) ico.textContent = p.needed ? "◷" : "✓";
+      const t = chip.querySelector(".appr-text"); if (t) t.textContent = text;
+    }
+    const badge = document.querySelector(".arc-tab-appr .appr-count");
+    if (badge) {
+      const tip = p.needed ? p.needed + " approval" + (p.needed === 1 ? "" : "s") + " still needed" : "All code owners approved";
+      badge.className = "appr-count is-" + tone;
+      badge.textContent = p.needed ? String(p.needed) : "✓";
+      badge.title = tip; badge.setAttribute("aria-label", tip);
+    }
+    const eyebrow = document.querySelector("#step-appr .eyebrow");
+    if (eyebrow) eyebrow.textContent = p.needed ? "Approvals · " + p.needed + " still needed" : "Approvals · all owners approved";
+  }
+  // Newer reviews arrive from the GitHub panel (live connector or a fresher snapshot doc).
+  document.addEventListener("unmaze:gh-reviews", (ev) => apply((ev.detail && ev.detail.reviews) || []));
 })();</script>"""
 
 

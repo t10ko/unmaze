@@ -4,6 +4,9 @@ Two layers share one renderer in the page:
 
 * **Snapshot** — `pr_activity.py` saves the PR's reviews, checks and comments when the board
   is built. Every viewer sees it, with its age, even with no GitHub connection.
+* **Snapshot doc** — the board's shared database holds a fresher copy of the same snapshot at
+  `github/snapshot` once someone runs `github_panel.py snapshot-doc` and writes it with the
+  `ArtifactData` tool. Open boards pick it up within seconds, with no rebuild or republish.
 * **Live** — when a viewer has a claude.ai connector named "GitHub" (GitHub's own MCP server),
   the page reads fresh data through it every minute and can post comments as that viewer.
   Tokens never reach the page; claude.ai makes the calls with the viewer's own login.
@@ -14,10 +17,15 @@ exact line on GitHub instead.
 
 from __future__ import annotations
 
+import argparse
 import json
+import subprocess
+import sys
 from datetime import datetime, timezone
-from typing import Any
+from pathlib import Path
+from typing import Any, Callable
 
+import pr_activity
 from pr_activity import parse_pr_url
 
 DEFAULT_CONNECTOR_NAME = "GitHub"
@@ -170,9 +178,55 @@ def build_github_config(
     }
 
 
+# Where the board's shared database keeps the fresher snapshot. Everyone who can open the board
+# reads it; only editors (and the owner) write it, so viewers can't fake review state.
+SNAPSHOT_COLLECTION = "github"
+SNAPSHOT_DOC_ID = "snapshot"
+DB_CAPABILITY = {"rules": [{"path": "", "read": "view", "write": "admin"}]}
+# The store refuses a document over 256 KiB; leave room for the JSON envelope.
+SNAPSHOT_DOC_MAX_BYTES = 200_000
+_TRIM_BODY_STEPS = (1500, 600, 200)
+
+
 def github_capabilities(connector_name: str = DEFAULT_CONNECTOR_NAME) -> dict[str, Any]:
     """The `capabilities` value to pass to the Artifact tool when publishing a board with a GitHub PR."""
-    return {"mcp": {"servers": [{"server": connector_name, "tools": list(GITHUB_CONNECTOR_TOOLS)}]}}
+    return {
+        "mcp": {"servers": [{"server": connector_name, "tools": list(GITHUB_CONNECTOR_TOOLS)}]},
+        "db": json.loads(json.dumps(DB_CAPABILITY)),
+    }
+
+
+def _doc_bytes(doc: dict[str, Any]) -> int:
+    return len(json.dumps(doc, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
+
+
+def snapshot_doc(activity: Any, pr_url: str | None) -> dict[str, Any] | None:
+    """The sanitized snapshot as the board's `github/snapshot` document, cut to fit the store's size cap.
+
+    `pr` names the PR so a board ignores a document written for another PR. Long comment bodies
+    are shortened first, then the oldest conversation items and resolved threads are dropped;
+    `trimmed` says whether anything was cut.
+    """
+    snap = sanitize_activity(activity)
+    parts = parse_pr_url(pr_url)
+    if snap is None or not parts:
+        return None
+    doc: dict[str, Any] = {**snap, "pr": f"{parts['owner']}/{parts['repo']}#{parts['number']}", "trimmed": False}
+    comment_lists = lambda: [t["comments"] for t in doc["threads"]] + [doc["conversation"]]  # noqa: E731
+    for limit in _TRIM_BODY_STEPS:
+        if _doc_bytes(doc) <= SNAPSHOT_DOC_MAX_BYTES:
+            return doc
+        doc["trimmed"] = True
+        for items in comment_lists():
+            for c in items:
+                c["body"] = _s(c["body"], limit)
+    while _doc_bytes(doc) > SNAPSHOT_DOC_MAX_BYTES and doc["conversation"]:
+        doc["conversation"] = doc["conversation"][len(doc["conversation"]) // 2 + 1 :]
+    while _doc_bytes(doc) > SNAPSHOT_DOC_MAX_BYTES and doc["threads"]:
+        resolved = [t for t in doc["threads"] if t["is_resolved"]]
+        doc["threads"] = [t for t in doc["threads"] if not t["is_resolved"]] if resolved else doc["threads"][: len(doc["threads"]) // 2]
+        doc["threads_truncated"] = True
+    return doc
 
 
 def render_github_data_script(cfg: dict[str, Any] | None) -> str:
@@ -550,7 +604,25 @@ GH_CSS = r"""
 """
 
 
-GH_JS = r"""
+# Which review pill the header shows. With the approvals chip on the board, the plain review states
+# ("Approved", "Review required", "No reviews yet") repeat it, so only states it can't show stay.
+REVIEW_PILL_JS = r"""
+function reviewPillFor(model, ownersChip) {
+  if (model.prState === "MERGED") return { cls: "gh-merged", ico: "⇄", text: "Merged", long: "" };
+  if (model.prState === "CLOSED") return { cls: "gh-muted", ico: "✕", text: "Closed", long: "" };
+  if (model.isDraft) return { cls: "gh-muted", ico: "○", text: "Draft", long: "" };
+  const approvals = model.reviews.filter((r) => r.state === "APPROVED").length;
+  if (model.decision === "CHANGES_REQUESTED" || (model.decision !== "APPROVED" && model.reviews.some((r) => r.state === "CHANGES_REQUESTED")))
+    return { cls: "gh-bad", ico: "✕", text: "Changes requested", long: "" };
+  if (ownersChip) return null;
+  if (model.decision === "APPROVED" || (!model.decision && approvals))
+    return { cls: "gh-ok", ico: "✓", text: "Approved", long: approvals > 1 ? " · " + approvals : "" };
+  if (model.decision === "REVIEW_REQUIRED") return { cls: "gh-wait", ico: "●", text: "Review required", long: "" };
+  return { cls: "gh-muted", ico: "○", text: "No reviews yet", long: "" };
+}
+"""
+
+GH_JS = REVIEW_PILL_JS + r"""
 (() => {
   "use strict";
   const dataEl = document.getElementById("gh-data");
@@ -568,7 +640,7 @@ GH_JS = r"""
   const ISSUE_COMMENT_TOOL = "add_issue_comment";
   const REFRESH_MS = 60000;
 
-  const snap = cfg.snapshot || null;
+  let snap = cfg.snapshot || null;  // replaced by a newer `github/snapshot` doc from the board's db
   const fromSnapshot = () => ({
     prState: snap ? snap.state : null,
     isDraft: snap ? !!snap.is_draft : false,
@@ -664,18 +736,7 @@ GH_JS = r"""
   }
 
   // ---------- header pills ----------
-  function reviewPill() {
-    if (model.prState === "MERGED") return { cls: "gh-merged", ico: "⇄", text: "Merged", long: "" };
-    if (model.prState === "CLOSED") return { cls: "gh-muted", ico: "✕", text: "Closed", long: "" };
-    if (model.isDraft) return { cls: "gh-muted", ico: "○", text: "Draft", long: "" };
-    const approvals = model.reviews.filter((r) => r.state === "APPROVED").length;
-    if (model.decision === "APPROVED" || (!model.decision && approvals && !model.reviews.some((r) => r.state === "CHANGES_REQUESTED")))
-      return { cls: "gh-ok", ico: "✓", text: "Approved", long: approvals > 1 ? " · " + approvals : "" };
-    if (model.decision === "CHANGES_REQUESTED" || model.reviews.some((r) => r.state === "CHANGES_REQUESTED"))
-      return { cls: "gh-bad", ico: "✕", text: "Changes requested", long: "" };
-    if (model.decision === "REVIEW_REQUIRED") return { cls: "gh-wait", ico: "●", text: "Review required", long: "" };
-    return { cls: "gh-muted", ico: "○", text: "No reviews yet", long: "" };
-  }
+  function reviewPill() { return reviewPillFor(model, !!document.querySelector("[data-appr-chip]")); }
   function checksPill() {
     const c = model.checks;
     if (!c || !c.summary || !c.summary.total) return null;
@@ -718,7 +779,7 @@ GH_JS = r"""
     const frag = document.createDocumentFragment();
     const haveData = !!snap || Object.keys(liveAt).length > 0;
     if (haveData) {
-      frag.appendChild(pill(reviewPill(), "reviews"));
+      const rp = reviewPill(); if (rp) frag.appendChild(pill(rp, "reviews"));
       const cp = checksPill(); if (cp) frag.appendChild(pill(cp, "checks"));
       const open = openThreads().length;
       frag.appendChild(pill(
@@ -890,8 +951,8 @@ GH_JS = r"""
     if (conn.state === "ready") {
       box.appendChild(el("strong", null, snap ? "Showing a snapshot from " + ago(snap.fetched_at) : "No GitHub snapshot"));
       box.appendChild(el("p", null, snap
-        ? "Reviews, checks and comments as they were when this board was built (" + absTime(snap.fetched_at) + ")."
-        : "No snapshot of reviews, checks or comments was saved when this board was built."));
+        ? "Reviews, checks and comments as of " + absTime(snap.fetched_at) + "."
+        : "No snapshot of reviews, checks or comments was saved for this board."));
       box.appendChild(el("p", null, "Live updates need a GitHub connector in claude.ai. An org Owner adds it once, then each person signs in."));
       box.appendChild(addConnectorSteps());
       if (knownNoConnector()) {
@@ -912,8 +973,8 @@ GH_JS = r"""
     box.appendChild(el("strong", null, "Not live"));
     box.appendChild(el("p", null, (REASONS[conn.reason] || ("GitHub didn't answer (" + (conn.reason || "unknown") + ")."))));
     box.appendChild(el("p", null, snap
-      ? "You're seeing a snapshot taken " + ago(snap.fetched_at) + " (" + absTime(snap.fetched_at) + "), when this board was last built."
-      : "No snapshot of reviews, checks or comments was saved when this board was built."));
+      ? "You're seeing a snapshot taken " + ago(snap.fetched_at) + " (" + absTime(snap.fetched_at) + ")."
+      : "No snapshot of reviews, checks or comments was saved for this board."));
     if (["not-added", "server_not_connected", "server_not_found", "no-connectors"].includes(conn.reason)) {
       box.appendChild(addConnectorSteps());
     }
@@ -1376,6 +1437,46 @@ GH_JS = r"""
     await startLive();
   }
 
+  // ---------- fresher snapshot from the board's shared db (no rebuild, no republish) ----------
+  function newerThan(a, b) {
+    const ta = Date.parse(a || ""), tb = Date.parse(b || "");
+    return isFinite(ta) && (!isFinite(tb) || ta > tb);
+  }
+  function adoptSnapshot(raw) {
+    if (!raw || typeof raw !== "object") return;
+    const want = (PR.owner + "/" + PR.repo + "#" + PR.number).toLowerCase();
+    if (String(raw.pr || "").toLowerCase() !== want || !newerThan(raw.fetched_at, snap && snap.fetched_at)) return;
+    let doc; try { doc = JSON.parse(JSON.stringify(raw)); } catch (_) { return; }
+    const arr = (v) => (Array.isArray(v) ? v : []);
+    doc.reviews = arr(doc.reviews); doc.requested_reviewers = arr(doc.requested_reviewers);
+    doc.threads = arr(doc.threads); doc.conversation = arr(doc.conversation);
+    if (!doc.checks || typeof doc.checks !== "object" || !doc.checks.summary) doc.checks = null;
+    snap = doc;
+    const fresh = fromSnapshot();
+    // Sections a live connector already feeds stay live; the rest take the newer snapshot.
+    if (!liveAt.pr) { model.prState = fresh.prState; model.isDraft = fresh.isDraft; }
+    model.requested = fresh.requested;
+    if (!liveAt.checks) model.checks = fresh.checks;
+    if (!liveAt.reviews) {
+      model.reviews = fresh.reviews; model.decision = fresh.decision;
+      document.dispatchEvent(new CustomEvent("unmaze:gh-reviews", { detail: { reviews: fresh.reviews } }));
+    }
+    if (!liveAt.reviews && !liveAt.conversation) model.conversation = fresh.conversation;
+    if (!liveAt.threads) { model.threads = fresh.threads; model.threadsTruncated = fresh.threadsTruncated; renderThreads(); }
+    renderHeader();
+    if (dialog.open) renderDialog();
+  }
+  async function watchSnapshotDoc() {
+    const api = window.claude;
+    if (!api || typeof api.use !== "function") return;
+    let db = null;
+    try { db = await api.use("db"); } catch (_) { db = null; }
+    if (!db) return;  // a board published without `db`, or a viewer who can't read it: keep the built-in snapshot
+    try {
+      db.doc("github/snapshot").onSnapshot((d) => { if (d && d.exists) adoptSnapshot(d.data()); }, () => {});
+    } catch (_) {}
+  }
+
   async function postLine(box) {
     const ta = box.querySelector("textarea");
     const body = ta.value.trim();
@@ -1545,5 +1646,42 @@ GH_JS = r"""
   renderThreads();
   renderHeader();
   connect(false);
+  watchSnapshotDoc();
 })();
 """
+
+
+def main(argv: list[str] | None = None, runner: Callable[..., subprocess.CompletedProcess[str]] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="GitHub review status for an unmaze board.")
+    sub = parser.add_subparsers(dest="command", required=True)
+    doc = sub.add_parser(
+        "snapshot-doc",
+        help="Fetch the PR's reviews, checks and comments as the board's github/snapshot db document",
+    )
+    doc.add_argument("--pr", required=True, help="GitHub pull request URL")
+    doc.add_argument("--out", required=True, help="Where to write the document (JSON)")
+    args = parser.parse_args(argv)
+
+    activity = pr_activity.fetch_pr_activity(args.pr, runner=runner, owners=False)
+    body = snapshot_doc(activity, args.pr) if activity is not None else None
+    if body is None:
+        print("Could not read reviews, checks or comments from GitHub (is `gh` signed in?).", file=sys.stderr)
+        return 1
+    out = Path(args.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(body, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    s = body["checks"]["summary"]
+    approved = sum(1 for r in body["reviews"] if r["state"] == "APPROVED")
+    open_threads = sum(1 for t in body["threads"] if not t["is_resolved"])
+    print(
+        f"Snapshot doc for {body['pr']} at {body['fetched_at']}: {approved} approved, "
+        f"checks {s['passed']} passed / {s['failed']} failed / {s['pending']} running, "
+        f"{open_threads} open threads, {_doc_bytes(body) // 1024} KB"
+        + (", long comments shortened" if body["trimmed"] else "")
+        + f" -> {out} (write it to collection={SNAPSHOT_COLLECTION} doc_id={SNAPSHOT_DOC_ID})"
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

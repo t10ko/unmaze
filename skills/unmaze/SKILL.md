@@ -6,7 +6,7 @@ license: MIT
 compatibility: Requires Python 3.9+ and git (plus gh CLI when fetching GitHub PRs by number or URL).
 metadata:
   author: t10ko
-  version: "0.16.0"
+  version: "0.17.0"
 ---
 
 # unmaze — Resurrecting Human Code Review in the AI Era
@@ -205,7 +205,7 @@ If `build_artifact.py` exits with code `2` (unclaimed/overlapping hunk lines, to
 
 ### Step 7: Publish Artifact & Present Concise Summary
 
-1. **Publish via Claude Code `Artifact` tool (Primary):** Read `$WORK_DIR/unmaze-review.html` and invoke the `Artifact` tool so the user receives a live shareable `claude.ai/code/artifact/...` URL. When the build printed a `capabilities=` line (the board is about a GitHub PR, has step GIFs, or both), pass that object as the publish's `capabilities` on the **first** publish: its `mcp` part lets viewers who have a claude.ai connector named "GitHub" get live reviews, checks and comments and comment from the board, and its `assets` part lets the board show uploaded GIFs. If the publish is refused because of the `mcp` part, publish again without it (keep `assets` when it's there): the board still shows the saved snapshot and says it isn't connected. Tell the user in one line that the board shows a GitHub snapshot, and that live updates need a claude.ai connector named "GitHub" (GitHub's MCP server, `https://api.githubcopilot.com/mcp/`) that an org Owner adds once on Team and Enterprise plans; the board's GitHub panel lists the steps. Sharing is one click: a board starts private, so remind the user once, after its first publish, to share it with their team in claude.ai; every later republish to the same URL keeps that sharing.
+1. **Publish via Claude Code `Artifact` tool (Primary):** Read `$WORK_DIR/unmaze-review.html` and invoke the `Artifact` tool so the user receives a live shareable `claude.ai/code/artifact/...` URL. When the build printed a `capabilities=` line (the board is about a GitHub PR, has step GIFs, or both), pass that object as the publish's `capabilities` on the **first** publish: its `mcp` part lets viewers who have a claude.ai connector named "GitHub" get live reviews, checks and comments and comment from the board, its `db` part lets open boards pick up a fresher GitHub snapshot without a republish (see "Refresh only the GitHub snapshot"; everyone reads it, only editors write it), and its `assets` part lets the board show uploaded GIFs. If the publish is refused because of the `mcp` part, publish again without it (keep `db` and `assets` when they're there): the board still shows the saved snapshot and says it isn't connected. Tell the user in one line that the board shows a GitHub snapshot, and that live updates need a claude.ai connector named "GitHub" (GitHub's MCP server, `https://api.githubcopilot.com/mcp/`) that an org Owner adds once on Team and Enterprise plans; the board's GitHub panel lists the steps. Sharing is one click: a board starts private, so remind the user once, after its first publish, to share it with their team in claude.ai; every later republish to the same URL keeps that sharing.
    - **When the build printed an `e2e-uploads=` line** (step GIFs not uploaded yet), right after that first publish:
      1. Upload the listed files to the board with the `Artifact` tool (`action: "publish"`, `url`: the board, `asset: true`, `file_paths`: up to 25 files per call).
      2. Save each file's URL from the result, keyed by the file's sha256, merging with what's already saved:
@@ -242,6 +242,21 @@ The plugin's hook watches `git push` (and session start). When the branch moved 
    ```
    Its report lists what you still own: **unclaimed new hunks** (place each in the right step, a new step, or `mechanical`), **steps to re-read** (update their sentence, points, tables, highlights and screenshots to match the new code), **empty steps** (delete them or give them lines) and dropped highlights. Also re-check `overview.footprint`, `overview.ship_facts` and `this_pr_part`. Link any new prose to existing concepts with `[[concept-id|phrase]]`; write a new concept only for a genuinely new term.
 4. **Build** exactly as in Step 6 until `✓ Verified 100% diff coverage`. If the board shows end-to-end results, pass the same `--e2e-results` (the latest results file) and `--asset-urls "$WORK_DIR/asset-urls.json"` again; already-uploaded GIFs keep their URLs because they're keyed by content.
-5. **Republish to the same URL:** read the board with the `Artifact` tool (`action: "read"`, `url`), then publish the new HTML with that `url` so every link to it (PR description, Slack) keeps working. Leave `capabilities` out on a republish: the board keeps the access it was published with. The one exception: when this refresh is the first time the board has step GIFs (it was published without `assets`), pass the build's **full** `capabilities=` object on this republish, since a non-empty declaration replaces the stored one and must still include what was there before. If the build printed `e2e-uploads=`, upload and rebuild as in Step 7 before the final republish. Re-parsing in step 2 also refreshed the review, checks and comments snapshot.
-6. **Record the new commit:** `python3 "<SKILL_DIR>/scripts/board_registry.py" record --work-dir "$WORK_DIR" --url "<same-url>"`.
-7. Tell the user in one line that the board was refreshed, what changed in it, and its link.
+5. **Republish to the same URL:** read the board with the `Artifact` tool (`action: "read"`, `url`), then publish the new HTML with that `url` so every link to it (PR description, Slack) keeps working. When the build printed a `capabilities=` line, always pass that **full** object on the republish: boards published before v0.17.0 lack `db`, and a non-empty declaration replaces the stored one, so it must carry everything (`mcp`, `db`, and `assets` once there are step GIFs). Drop `mcp` only if this board's first publish had to. If the build printed `e2e-uploads=`, upload and rebuild as in Step 7 before the final republish. Re-parsing in step 2 also refreshed the review, checks and comments snapshot.
+6. **Refresh the snapshot doc too** (GitHub PRs only), so the board's shared copy matches what you just built: steps 2–3 of "Refresh only the GitHub snapshot" below.
+7. **Record the new commit:** `python3 "<SKILL_DIR>/scripts/board_registry.py" record --work-dir "$WORK_DIR" --url "<same-url>"`.
+8. Tell the user in one line that the board was refreshed, what changed in it, and its link.
+
+## Refresh only the GitHub snapshot (new reviews, checks or comments, no new commits)
+
+The reviews, checks and comment threads in a board are a snapshot. New commits call for the full refresh above; anything else (a new approval, a finished CI run, a new comment) needs only this cheap path: no parse, no build, no republish. Open boards pick the new snapshot up within seconds; the "Snapshot · …" chip shows its age.
+
+1. **Find the board:** `python3 "<SKILL_DIR>/scripts/board_registry.py" status` prints its `url`, `pr_url` and `work_dir` (or use the board URL and PR URL you already have).
+2. **Fetch the snapshot as a document:**
+   ```bash
+   python3 "<SKILL_DIR>/scripts/github_panel.py" snapshot-doc --pr "<pr_url>" --out "$WORK_DIR/github-snapshot.json"
+   ```
+   It prints one line (approvals, checks, open threads, size). Never read the file into the conversation.
+3. **Write it to the board's shared database** with the `ArtifactData` tool: `action: "set"`, `url`: the board, `collection: "github"`, `doc_id: "snapshot"`, `file_path`: the file above. `set` replaces the whole document, so threads resolved or dropped on GitHub don't linger. The first write creates it (no `if_version`); every later write passes `if_version`: the `version` from your last write's result. If you don't have it, read it with `action: "get"` plus `out_dir` (the document goes to a file, not the conversation), then write again with that version.
+
+The board ignores a document for a different PR or one older than the snapshot it was built with. Only editors and the owner can write the document; viewers read it. A board published before v0.17.0 doesn't declare `db`: if the write is refused or the open board doesn't change, do one full refresh, which republishes it with the full `capabilities`.
