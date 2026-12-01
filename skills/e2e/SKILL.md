@@ -6,7 +6,7 @@ license: MIT
 compatibility: Requires Python 3.9+ and git, the Claude in Chrome extension for browser scenarios, and gh for GitHub PRs.
 metadata:
   author: t10ko
-  version: "0.17.1"
+  version: "0.17.2"
 ---
 
 # unmaze:e2e — Test the Change Like a Senior QA, Then Show It

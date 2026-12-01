@@ -457,12 +457,10 @@ def _render_card(
     steps_html: list[str] = []
     figures: list[str] = []
     first_media = next((i for i, st in enumerate(sc["steps"], start=1) if st["gif"]), 0)
+    open_step = first_media or 1
     for n, st in enumerate(sc["steps"], start=1):
-        pick = (
-            f' data-e2e-pick="{n}" role="button" tabindex="0" aria-pressed="{"true" if n == first_media else "false"}"'
-            if st["gif"]
-            else ""
-        )
+        # One step open at a time: the others shrink to their "Do" line.
+        pick = f' data-e2e-pick="{n}" role="button" tabindex="0" aria-expanded="{"true" if n == open_step else "false"}"'
         cam = '<span class="e2e-cam" aria-hidden="true">▶</span>' if st["gif"] else ""
         steps_html.append(
             f'<li class="e2e-step is-{st["status"]}{" has-gif" if st["gif"] else ""}"{pick}>'
@@ -620,20 +618,34 @@ def render_script(panel_index: int, title: str = SECTION_TITLE) -> str:
 
 
 def render_player_script() -> str:
-    """Pick a step to show its recording in the check's player; one open check at a time."""
+    """Open one step at a time (the others shrink to one line) and show its recording; one open check at a time."""
     return r"""<script>(() => {
   const pick = (li) => {
     const card = li.closest(".e2e-card");
     if (!card) return;
     const n = li.getAttribute("data-e2e-pick");
-    card.querySelectorAll("[data-e2e-pick]").forEach((s) => s.setAttribute("aria-pressed", String(s === li)));
-    card.querySelectorAll("[data-e2e-frame]").forEach((f) => { f.hidden = f.getAttribute("data-e2e-frame") !== n; });
+    const opening = li.getAttribute("aria-expanded") !== "true";
+    card.querySelectorAll("[data-e2e-pick]").forEach((s) => s.setAttribute("aria-expanded", String(opening && s === li)));
+    if (opening && card.querySelector('[data-e2e-frame="' + n + '"]'))
+      card.querySelectorAll("[data-e2e-frame]").forEach((f) => { f.hidden = f.getAttribute("data-e2e-frame") !== n; });
+    if (opening) li.scrollIntoView({ block: "nearest" });
   };
   document.addEventListener("click", (ev) => {
     if (ev.target.closest("a, button, summary, details.e2e-io")) return;
     const li = ev.target.closest("[data-e2e-pick]");
-    if (li) pick(li);
+    if (!li) return;
+    // An open step closes only from its first line, so selecting its text doesn't fold it.
+    if (li.getAttribute("aria-expanded") === "true" && !ev.target.closest(".e2e-action, .e2e-step-num, .e2e-step-side")) return;
+    if (String(window.getSelection && window.getSelection()).trim()) return;
+    pick(li);
   });
+  // The player sticks just below the top bar, which wraps to more rows on busy or narrow boards.
+  const bar = document.querySelector(".app-topbar");
+  if (bar) {
+    const setTop = () => document.documentElement.style.setProperty("--e2e-top", Math.ceil(bar.getBoundingClientRect().height) + "px");
+    setTop();
+    if (window.ResizeObserver) new ResizeObserver(setTop).observe(bar);
+  }
   document.addEventListener("keydown", (ev) => {
     const li = ev.target.closest && ev.target.closest("[data-e2e-pick]");
     if (li && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); pick(li); }
@@ -808,9 +820,12 @@ E2E_CSS = r"""
       background: var(--subtle);
       border: 1px solid transparent;
     }
-    .e2e-step.has-gif { cursor: pointer; }
-    .e2e-step.has-gif:hover { border-color: var(--border); }
-    .e2e-step[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+    .e2e-step { cursor: pointer; }
+    .e2e-step:hover { border-color: var(--border); }
+    .e2e-step[aria-expanded="true"] { border-color: var(--accent); background: var(--accent-soft); cursor: auto; }
+    .e2e-step[aria-expanded="true"] :is(.e2e-action, .e2e-step-num, .e2e-step-side) { cursor: pointer; }
+    .e2e-step[aria-expanded="false"] :is(.e2e-line, .e2e-io) { display: none; }
+    .e2e-step[aria-expanded="false"] .e2e-action { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .e2e-step-num {
       inline-size: 1.35rem;
       block-size: 1.35rem;
@@ -830,9 +845,9 @@ E2E_CSS = r"""
     .e2e-line { margin: 0; font-size: 0.83rem; line-height: 1.45; overflow-wrap: anywhere; }
     .e2e-miss { color: var(--del-fg); }
     .e2e-miss .e2e-k { color: var(--del-fg); }
-    .e2e-step-side { display: flex; flex-direction: column; align-items: flex-end; gap: 0.3rem; }
+    .e2e-step-side { display: flex; align-items: center; gap: 0.4rem; align-self: start; }
     .e2e-cam { font-size: 0.65rem; color: var(--accent); }
-    .e2e-player { position: sticky; top: 4.2rem; }
+    .e2e-player { position: sticky; top: calc(var(--e2e-top, 3.35rem) + 0.75rem); }
     .e2e-frame-cap { margin: 0 0 0.3rem; font-size: 0.74rem; font-weight: 650; color: var(--muted); }
 
     .e2e-gif { background: var(--surface); position: relative; }
@@ -892,10 +907,16 @@ E2E_CSS = r"""
     @container (max-width: 720px) {
       .e2e-split.has-player { grid-template-columns: minmax(0, 1fr); }
       .e2e-player { position: static; order: -1; }
+      .e2e-cam { display: none; }
       .cmp-pair { grid-template-columns: minmax(0, 1fr); }
       .e2e-row { grid-template-columns: auto auto minmax(0, 1fr) auto; }
       .e2e-row-meta { grid-column: 3; grid-row: 2; }
       .e2e-row > .e2e-status { grid-column: 4; grid-row: 1; }
+    }
+    /* Phone-width cards: the status goes under the step so its words get the full width. */
+    @container (max-width: 480px) {
+      .e2e-step { grid-template-columns: auto minmax(0, 1fr); }
+      .e2e-step-side { grid-column: 2; }
     }
 """
 

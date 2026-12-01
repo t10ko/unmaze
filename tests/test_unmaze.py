@@ -2234,8 +2234,13 @@ class UnmazeTestSuite(unittest.TestCase):
         self.assertEqual(html_out.count('name="e2e-checks" open'), 1)
         self.assertIn('<span class="e2e-k">Where to look</span>The badge next to the payment', html_out)
         self.assertIn("Don't miss</span>Only one row shows", html_out)
-        self.assertIn('data-e2e-pick="1"', html_out)
+        # One step open at a time: the first step with a recording; the others fold to their "Do" line.
+        self.assertIn('data-e2e-pick="1" role="button" tabindex="0" aria-expanded="true"', html_out)
+        self.assertIn('data-e2e-pick="2" role="button" tabindex="0" aria-expanded="false"', html_out)
         self.assertIn('class="e2e-player"', html_out)
+        # The player sticks below the top bar's measured height, which grows when the bar wraps.
+        self.assertIn('setProperty("--e2e-top"', html_out)
+        self.assertIn("top: calc(var(--e2e-top, 3.35rem) + 0.75rem)", html_out)
         # Before vs after: its own page after the checks, before the Appendix.
         self.assertIn('id="step-cmp" data-step-id="step-cmp" data-panel-index="7"', html_out)
         self.assertIn('id="step-mechanical" data-step-id="step-mechanical" data-panel-index="8"', html_out)
