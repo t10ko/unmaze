@@ -27,150 +27,24 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
-import re
 import sys
 from typing import Any
 
-BRACKET_CONCEPT_RE = re.compile(r"\[\[([^\]]+)\]\]")
-SLOT_PATH_RE = re.compile(r"^([a-zA-Z_][a-zA-Z0-9_]*)(?:\[(\d+)\])?$")
-
-
-# "the report", "this key", "it": a determiner plus at most one word says nothing on its own,
-# so a dotted link on it is noise. Name the thing instead, or leave the phrase unlinked.
-VAGUE_LINK_PHRASE_RE = re.compile(
-    r"^(?:(?:the|this|that|these|those|its|it's|our|their|a|an)\s+\S+|it|they|them|this|that)$",
-    re.IGNORECASE,
+from unmaze.json_files import read_json, write_plan
+from unmaze.plan.concepts import (
+    BRACKET_CONCEPT_RE,
+    SLOT_PATH_RE,
+    VAGUE_LINK_PHRASE_RE,
+    collect_prose_slots,
+    normalize_concept_id,
+    normalize_origin,
+    set_slot_value,
 )
-
-
-def normalize_concept_id(raw: str) -> str:
-    return re.sub(r"[^a-z0-9_-]+", "-", str(raw).strip().lower()).strip("-")
-
-
-def normalize_origin(raw: Any) -> str:
-    val = str(raw or "existing").strip().lower()
-    return "introduced" if val in {"introduced", "new", "this_pr", "task", "added"} else "existing"
-
-
-def collect_prose_slots(plan: dict[str, Any]) -> dict[str, str]:
-    """Collect every user-facing prose string in `plan.json` keyed by exact path."""
-    slots: dict[str, str] = {}
-
-    ov = plan.get("overview")
-    if isinstance(ov, dict):
-        for k in ("whole_task", "tldr", "global_context", "this_pr_part", "before_state", "after_state"):
-            val = ov.get(k)
-            if isinstance(val, str) and val.strip():
-                if k == "tldr" and isinstance(ov.get("whole_task"), str) and ov["whole_task"].strip():
-                    continue
-                slots[f"overview.{k}"] = val
-        for v_i, vis in enumerate(ov.get("visuals") or []):
-            if isinstance(vis, dict) and isinstance(vis.get("caption"), str) and vis["caption"].strip():
-                slots[f"overview.visuals[{v_i}].caption"] = vis["caption"]
-
-    for c_i, ch in enumerate(plan.get("chapters") or []):
-        if isinstance(ch, dict) and isinstance(ch.get("summary"), str) and ch["summary"].strip():
-            slots[f"chapters[{c_i}].summary"] = ch["summary"]
-
-    for s_i, st in enumerate(plan.get("steps") or []):
-        if not isinstance(st, dict):
-            continue
-        for k in ("title", "explanation", "why_now"):
-            val = st.get(k)
-            if isinstance(val, str) and val.strip():
-                slots[f"steps[{s_i}].{k}"] = val
-
-        tbl = st.get("table")
-        if isinstance(tbl, dict) and isinstance(tbl.get("rows"), list):
-            for r_i, row in enumerate(tbl["rows"]):
-                if isinstance(row, list):
-                    for col_i, cell in enumerate(row):
-                        if isinstance(cell, str) and cell.strip():
-                            slots[f"steps[{s_i}].table.rows[{r_i}][{col_i}]"] = cell
-
-        for p_i, pt in enumerate(st.get("points") or []):
-            if isinstance(pt, dict):
-                if isinstance(pt.get("text"), str) and pt["text"].strip():
-                    slots[f"steps[{s_i}].points[{p_i}].text"] = pt["text"]
-            elif isinstance(pt, str) and pt.strip():
-                slots[f"steps[{s_i}].points[{p_i}]"] = pt
-
-        for h_i, hl in enumerate(st.get("diff_highlights") or []):
-            if isinstance(hl, dict) and isinstance(hl.get("explanation"), str) and hl["explanation"].strip():
-                slots[f"steps[{s_i}].diff_highlights[{h_i}].explanation"] = hl["explanation"]
-
-        for v_i, vis in enumerate(st.get("visuals") or []):
-            if isinstance(vis, dict) and isinstance(vis.get("caption"), str) and vis["caption"].strip():
-                slots[f"steps[{s_i}].visuals[{v_i}].caption"] = vis["caption"]
-
-        for co_i, co in enumerate(st.get("callouts") or []):
-            if isinstance(co, dict) and isinstance(co.get("text"), str) and co["text"].strip():
-                slots[f"steps[{s_i}].callouts[{co_i}].text"] = co["text"]
-
-        for g_i, gap in enumerate(st.get("untested_gaps") or []):
-            if isinstance(gap, str) and gap.strip():
-                slots[f"steps[{s_i}].untested_gaps[{g_i}]"] = gap
-
-        hnotes = st.get("hunk_notes")
-        if isinstance(hnotes, dict):
-            for hk, hv in hnotes.items():
-                if isinstance(hv, str) and hv.strip():
-                    slots[f"steps[{s_i}].hunk_notes.{hk}"] = hv
-
-    mech = plan.get("mechanical")
-    if isinstance(mech, dict):
-        for g_i, grp in enumerate(mech.get("groups") or []):
-            if isinstance(grp, dict) and isinstance(grp.get("reason"), str) and grp["reason"].strip():
-                slots[f"mechanical.groups[{g_i}].reason"] = grp["reason"]
-
-    return slots
-
-
-def set_slot_value(plan: dict[str, Any], path_expr: str, new_text: str) -> None:
-    """Assign `new_text` at `path_expr` (e.g. `steps[1].table.rows[0][1]` or `steps[0].hunk_notes.H001`)."""
-    if ".hunk_notes." in path_expr:
-        prefix, hk = path_expr.split(".hunk_notes.", 1)
-        m = re.fullmatch(r"steps\[(\d+)\]", prefix)
-        if not m:
-            raise KeyError(f"Unsupported hunk_notes slot path `{path_expr}`.")
-        plan["steps"][int(m.group(1))]["hunk_notes"][hk] = new_text
-        return
-
-    parts = path_expr.split(".")
-    cur: Any = plan
-    for idx, part in enumerate(parts):
-        is_last = idx == len(parts) - 1
-        m2 = re.fullmatch(r"([a-zA-Z_][a-zA-Z0-9_]*)\[(\d+)\]\[(\d+)\]", part)
-        if m2:
-            key, r_i, c_i = m2.group(1), int(m2.group(2)), int(m2.group(3))
-            if not is_last:
-                cur = cur[key][r_i][c_i]
-            else:
-                cur[key][r_i][c_i] = new_text
-            continue
-
-        m1 = SLOT_PATH_RE.fullmatch(part)
-        if not m1:
-            raise KeyError(f"Invalid slot path segment `{part}` in `{path_expr}`.")
-        key = m1.group(1)
-        arr_idx = int(m1.group(2)) if m1.group(2) is not None else None
-        if arr_idx is not None:
-            if is_last:
-                cur[key][arr_idx] = new_text
-            else:
-                cur = cur[key][arr_idx]
-        else:
-            if is_last:
-                cur[key] = new_text
-                if path_expr == "overview.whole_task" and "tldr" in cur:
-                    cur["tldr"] = new_text
-            else:
-                cur = cur[key]
 
 
 def cmd_dump_prose(plan_path: Path) -> int:
     """Sweep 1 input: dump ONLY prose slots (zero code diffs or pre-baked explanations)."""
-    plan = json.loads(plan_path.read_text(encoding="utf-8"))
+    plan = read_json(plan_path)
     step_ids = [st.get("id") for st in (plan.get("steps") or []) if isinstance(st, dict)]
     seeded_terms = [
         {
@@ -192,8 +66,8 @@ def cmd_dump_prose(plan_path: Path) -> int:
 
 def cmd_save_candidates(plan_path: Path, candidates_path: Path) -> int:
     """Sweep 1 output validator: filter raw prose candidates down to confirmed concepts for Sweep 2."""
-    plan = json.loads(plan_path.read_text(encoding="utf-8"))
-    cand_doc = json.loads(candidates_path.read_text(encoding="utf-8"))
+    plan = read_json(plan_path)
+    cand_doc = read_json(candidates_path)
     if not isinstance(cand_doc, dict):
         print(
             "ERROR: Candidates JSON must be an object containing `candidates` (array of {id, term, origin, keep, reason}).",
@@ -266,7 +140,7 @@ def cmd_save_candidates(plan_path: Path, candidates_path: Path) -> int:
     if no_concepts_just:
         plan["no_concepts_justification"] = no_concepts_just
 
-    plan_path.write_text(json.dumps(plan, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    write_plan(plan_path, plan)
     summary = {
         "status": "sweep_1_complete",
         "kept_count": len(kept),
@@ -281,7 +155,7 @@ def cmd_save_candidates(plan_path: Path, candidates_path: Path) -> int:
 
 def cmd_apply(plan_path: Path, patch_path: Path) -> int:
     """Sweep 2 validator & applier: enforce Sweep 1 ran, enforce grounded explanations, apply semantic links."""
-    plan = json.loads(plan_path.read_text(encoding="utf-8"))
+    plan = read_json(plan_path)
     if not bool(plan.get("concept_candidates_extracted")):
         print(
             "ERROR: Sweep 1 has not run yet (`concept_candidates_extracted` is not true)!\n"
@@ -292,7 +166,7 @@ def cmd_apply(plan_path: Path, patch_path: Path) -> int:
         )
         return 2
 
-    patch = json.loads(patch_path.read_text(encoding="utf-8"))
+    patch = read_json(patch_path)
     if not isinstance(patch, dict):
         print("ERROR: Sweep 2 patch JSON must be an object with `concepts` (or `explained_concepts`) and `rewrites`.", file=sys.stderr)
         return 2
@@ -410,7 +284,7 @@ def cmd_apply(plan_path: Path, patch_path: Path) -> int:
     plan.pop("_confirmed_candidates", None)
     plan["concept_candidates_extracted"] = True
     plan["concept_sweep_completed"] = True
-    plan_path.write_text(json.dumps(plan, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    write_plan(plan_path, plan)
     print(
         f"✓ Completed Sweep 2 ({len(ordered_concepts)} repo-grounded concept(s), "
         f"{len(rewrites)} semantically linked text slot(s))."

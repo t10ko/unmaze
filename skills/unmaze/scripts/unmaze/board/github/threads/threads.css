@@ -1,0 +1,58 @@
+.gh-thread {
+  position: sticky;
+  left: 0;
+  box-sizing: border-box;
+  inline-size: 100cqi;
+  max-inline-size: 100cqi;
+  display: block;
+  margin: 0.35rem 0;
+  padding: 0.5rem 0.85rem 0.55rem 0.75rem;
+  border-inline-start: 3px solid var(--warn-fg);
+  background: var(--subtle);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 0.84rem;
+  line-height: 1.5;
+  white-space: normal;
+}
+.gh-thread.is-resolved { border-inline-start-color: var(--border); }
+.gh-thread.is-local { border-inline-start-color: var(--accent); }
+.gh-thread-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+.gh-thread-head strong { color: var(--text); }
+.gh-thread-head .gh-link { margin-inline-start: auto; }
+.gh-thread-toggle {
+  appearance: none;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0;
+}
+.gh-thread.is-collapsed .gh-thread-body { display: none; }
+.gh-comment { display: block; margin-top: 0.3rem; }
+.gh-comment + .gh-comment { border-block-start: 1px solid var(--border); margin-top: 0.45rem; padding-top: 0.45rem; }
+.gh-comment-meta { display: block; font-size: 0.74rem; color: var(--muted); }
+.gh-comment-meta strong { color: var(--text); }
+.gh-thread-flash { animation: gh-flash 1.6s ease-out 1; }
+@keyframes gh-flash { 0% { box-shadow: 0 0 0 3px var(--accent); } 100% { box-shadow: 0 0 0 0 transparent; } }
+
+.gh-nav-count {
+  margin-inline-start: 0.3rem;
+  font-size: 0.66rem;
+  font-weight: 700;
+  color: var(--warn-fg);
+  white-space: nowrap;
+}
+
+@media (forced-colors: active) {
+  .gh-thread { border: 1px solid CanvasText; }
+}

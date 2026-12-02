@@ -1,0 +1,346 @@
+/* Global Sticky App Chrome Bar (outside content container, governs sidebar + canvas) */
+.app-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  min-block-size: 3.35rem;
+  padding: 0.45rem 0.85rem;
+  background: var(--rail);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+
+.topbar-left, .topbar-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+/* Arc-Browser Shell Layout (sits directly beneath sticky .app-topbar) */
+.arc-layout {
+  display: grid;
+  grid-template-columns: 276px minmax(0, 1fr);
+  min-height: calc(100vh - 3.35rem);
+}
+
+.arc-layout.is-rail-collapsed {
+  grid-template-columns: 0px minmax(0, 1fr);
+}
+
+.arc-layout.is-rail-collapsed .arc-sidebar {
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+}
+
+@media (max-width: 860px) {
+  .arc-layout { grid-template-columns: 1fr; }
+  .arc-sidebar {
+    position: static !important;
+    block-size: auto !important;
+    border-bottom: 1px solid var(--border);
+  }
+}
+
+.arc-sidebar {
+  position: sticky;
+  top: 3.35rem;
+  block-size: calc(100vh - 3.35rem);
+  padding: 0.25rem 0.7rem 0.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  overflow-y: auto;
+  background: var(--rail);
+}
+
+.arc-brand {
+  font-family: ui-monospace, SFMono-Regular, monospace;
+  font-size: 0.85rem;
+  font-weight: 760;
+  letter-spacing: 0.02em;
+  color: var(--text);
+  padding: 0 0.2rem;
+  text-decoration: none;
+}
+a.arc-brand:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+.icon-btn {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  border-radius: 7px;
+  min-inline-size: 24px;
+  min-block-size: 32px;
+  padding: 0.28rem 0.6rem;
+  font-size: 0.77rem;
+  font-weight: 580;
+  cursor: pointer;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.28rem;
+}
+
+.icon-btn:hover {
+  color: var(--text);
+  border-color: var(--text);
+}
+
+.mode-toggle-btn[aria-pressed="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 660;
+}
+
+/* Pronounced PR CTA Button in Global Top Bar */
+.pr-cta-btn {
+  background: var(--accent);
+  color: #ffffff;
+  border: 1.5px solid var(--accent);
+  border-radius: 8px;
+  padding: 0.42rem 0.88rem;
+  font-size: 0.82rem;
+  font-weight: 700;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+  box-shadow: 0 2px 6px rgba(9, 105, 218, 0.28);
+  white-space: nowrap;
+}
+
+.pr-cta-btn {
+  color: #0b0f16;
+}
+
+.ticket-cta-btn {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 8px;
+  padding: 0.42rem 0.8rem;
+  font-size: 0.82rem;
+  font-weight: 650;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+  white-space: nowrap;
+}
+
+.ticket-cta-btn:hover { border-color: var(--accent); color: var(--accent); }
+.ticket-cta-kind { color: var(--muted); font-weight: 550; }
+
+.pr-cta-btn:hover {
+  opacity: 0.92;
+  transform: translateY(-0.5px);
+}
+
+.arc-pr-title {
+  margin: 0;
+  padding: 0 0.3rem 0.35rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--muted);
+  line-height: 1.35;
+  border-bottom: 1px solid var(--border);
+}
+
+.arc-section-lbl {
+  font-size: 0.67rem;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  color: var(--muted);
+  padding: 0.3rem 0.4rem 0.1rem;
+}
+
+.arc-tabs-scroll {
+  display: flex;
+  flex-direction: column;
+  gap: 0.22rem;
+  flex: 1;
+}
+
+.arc-tab {
+  width: 100%;
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text);
+  border-radius: 9px;
+  padding: 0.46rem 0.55rem;
+  font: inherit;
+  font-size: 0.83rem;
+  font-weight: 560;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 0.48rem;
+}
+
+.arc-tab:hover:not([aria-disabled="true"]) {
+  background: var(--subtle);
+}
+
+.arc-tab.is-active {
+  background: var(--surface);
+  border-color: var(--border);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+  font-weight: 650;
+}
+
+.arc-tab-muted {
+  color: var(--muted);
+  margin-top: auto;
+}
+
+.arc-ch-num {
+  font-family: ui-monospace, SFMono-Regular, monospace;
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 0.12rem 0.4rem;
+  border-radius: 5px;
+  background: var(--subtle);
+  color: var(--muted);
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.arc-tab.is-active .arc-ch-num {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.arc-match-pill {
+  font-family: ui-monospace, SFMono-Regular, monospace;
+  font-size: 0.66rem;
+  font-weight: 700;
+  padding: 0.06rem 0.34rem;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.arc-match-pill[hidden] { display: none; }
+
+.arc-tab-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+}
+
+/* Indented sub-tabs inside active Arc Chapter */
+.arc-sublist {
+  display: none;
+  flex-direction: column;
+  gap: 0.15rem;
+  margin: 0.18rem 0 0.35rem 0.85rem;
+  padding-left: 0.55rem;
+  border-left: 1.5px solid var(--border);
+}
+
+.arc-chapter.is-open:not(.is-filter-disabled) .arc-sublist {
+  display: flex;
+}
+
+.arc-subtab {
+  width: 100%;
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  border-radius: 7px;
+  padding: 0.34rem 0.5rem;
+  font: inherit;
+  font-size: 0.78rem;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.arc-subtab:hover:not([aria-disabled="true"]) {
+  color: var(--text);
+  background: var(--subtle);
+}
+
+.arc-subtab.is-active {
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 620;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+
+/* Dimmed / Disabled Chapters & Steps when Filtered Out */
+.arc-chapter.is-filter-disabled .arc-chapter-btn,
+.arc-tab.is-filter-disabled,
+.arc-subtab.is-filter-disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+
+.arc-chapter.is-filter-disabled .arc-match-pill {
+  background: var(--subtle);
+  color: var(--muted);
+}
+
+tr.is-filter-disabled {
+  opacity: 0.42;
+}
+
+.arc-sub-dot {
+  inline-size: 5px;
+  block-size: 5px;
+  border-radius: 999px;
+  background: currentColor;
+  flex-shrink: 0;
+  opacity: 0.65;
+}
+
+.arc-subtab.is-active .arc-sub-dot {
+  background: var(--accent);
+  opacity: 1;
+}
+
+.arc-sub-txt {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+}
+
+.arc-sub-tag {
+  font-size: 0.67rem;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+/* Main Rounded Content Surface (holds ONLY selected step/page content) */
+.canvas-wrap {
+  background: var(--bg);
+  margin: 0 0.55rem 0.55rem 0;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  min-height: calc(100vh - 3.9rem);
+  padding: 1.35rem 1.5rem 3rem;
+}
+
+.arc-layout.is-rail-collapsed .canvas-wrap {
+  margin-left: 0.55rem;
+}
+
+.step-panel {
+  scroll-margin-top: 4.2rem;
+}

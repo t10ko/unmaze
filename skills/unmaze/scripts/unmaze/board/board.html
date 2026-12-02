@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark">
+  <title>${title} — unmaze</title>
+  <style>
+${styles}
+  </style>
+</head>
+<body>
+  <header class="app-topbar">
+    <div class="topbar-left">
+      <button type="button" id="rail-toggle" class="icon-btn" aria-expanded="true" aria-label="Toggle chapter sidebar">◧ Sidebar</button>
+      <a class="arc-brand" href="${homepage}" target="_blank" rel="noopener noreferrer" title="Made with unmaze. Open the project on GitHub">unmaze</a>
+      ${scope_filter}
+    </div>
+    <div class="topbar-right">
+      ${appr_chip_html}
+      ${github_header}
+      ${ticket_topbar_html}
+      ${pr_topbar_cta}
+    </div>
+  </header>
+
+  <div id="arc-shell" class="arc-layout">
+    ${sidebar}
+
+    <div class="canvas-wrap">
+      <main id="steps-main" class="steps-stack">
+        ${panels}
+      </main>
+
+      <footer class="foot-hint">
+        Shortcuts: <code>[</code> / <code>]</code> prev/next enabled step · Filter by area in the top bar · Click any <code>concept ?</code> for a repo primer
+        <p class="foot-credit">Made with <a href="${homepage}" target="_blank" rel="noopener noreferrer">unmaze</a>, ${pitch}.</p>
+      </footer>
+    </div>
+  </div>
+
+  ${concept_dialog}
+
+  ${zoom_dialog}
+
+  ${concept_templates_html}
+
+  ${navigation_templates}
+  ${approval_templates}
+  ${github_dialog}
+  ${github_data}
+  ${owners_data}
+  <script>
+${template_script}
+    (() => {
+      const EXPAND_STEP = ${expand_chunk};
+      const TOTAL_MAIN_STEPS = ${total_main_steps};
+
+${board_scripts}
+    })();
+  </script>
+  ${panel_scripts}
+</body>
+</html>

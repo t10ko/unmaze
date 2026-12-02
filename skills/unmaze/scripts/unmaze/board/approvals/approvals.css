@@ -1,0 +1,75 @@
+/* "Who approves what": CODEOWNERS groups, always-visible chip, per-file owner tags */
+.appr-chip {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 999px;
+  padding: 0.16rem 0.62rem;
+  font: 600 0.74rem/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  cursor: pointer;
+  white-space: nowrap;
+  max-inline-size: 26rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.appr-chip:hover { border-color: var(--text); }
+.appr-chip.is-ok { color: var(--add-fg); border-color: currentColor; }
+.appr-chip.is-wait { color: var(--warn-fg); border-color: currentColor; }
+.appr-alt { margin: 0.1rem 0 0.6rem; color: var(--muted); }
+.arc-tab-appr { margin-top: 0.45rem; }
+.appr-count {
+  flex-shrink: 0;
+  font-family: ui-monospace, SFMono-Regular, monospace;
+  font-size: 0.66rem;
+  font-weight: 700;
+  padding: 0.06rem 0.38rem;
+  border-radius: 999px;
+  background: var(--subtle);
+  color: var(--muted);
+}
+.appr-count.is-ok { background: var(--add-bg); color: var(--add-fg); }
+.appr-count.is-wait { background: var(--warn-bg); color: var(--warn-fg); }
+.appr-list { display: flex; flex-direction: column; gap: 0.7rem; margin: 0.4rem 0 1rem; }
+.appr-group {
+  padding: 0.75rem 0.95rem;
+  border: 1px solid var(--border);
+  border-inline-start: 3px solid var(--warn-fg);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.appr-group.is-approved { border-inline-start-color: var(--add-fg); }
+.appr-group.is-maybe { border-inline-start-color: var(--accent); }
+.appr-group.is-none { border-inline-start-color: var(--muted); }
+.appr-group-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.3rem 0.8rem; }
+.appr-who { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 0.4rem; font-size: 0.93rem; }
+.appr-k {
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  margin-right: 0.2rem;
+}
+.appr-owner { font-weight: 650; }
+.appr-state { font-size: 0.78rem; font-weight: 650; color: var(--warn-fg); }
+.appr-state.is-approved { color: var(--add-fg); }
+.appr-state.is-maybe { color: var(--accent); }
+.appr-note { margin: 0.35rem 0 0; font-size: 0.82rem; color: var(--muted); }
+.appr-files { margin-top: 0.4rem; }
+.appr-files > summary { cursor: pointer; font-size: 0.82rem; color: var(--muted); }
+.appr-files ul { margin: 0.35rem 0 0; padding-inline-start: 1.1rem; display: grid; gap: 0.2rem; font-size: 0.82rem; }
+.appr-files code { overflow-wrap: anywhere; }
+.appr-foot { margin: 0.4rem 0 0; font-size: 0.8rem; color: var(--muted); max-width: 80ch; }
+.appr-tag {
+  font-size: 0.66rem;
+  font-weight: 650;
+  padding: 0.02rem 0.42rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  color: var(--muted);
+  white-space: nowrap;
+}

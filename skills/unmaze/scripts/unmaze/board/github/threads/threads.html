@@ -1,0 +1,22 @@
+<template id="tpl-gh-thread">
+  <span class="gh-thread" role="note">
+    <span class="gh-thread-head">
+      <span aria-hidden="true">💬</span>
+      <strong><slot name="author"></slot></strong>
+      <slot name="time"></slot>
+      <span>· <slot name="line"></slot></span>
+      <span data-if="replies">· <slot name="replies"></slot></span>
+      <span data-if="resolved" class="gh-chip gh-muted">Resolved</span>
+      <span data-if="local" class="gh-chip gh-ok">Posted</span>
+      <button data-if="resolved" type="button" class="gh-thread-toggle" data-gh-toggle aria-expanded="false">Show</button>
+      <slot name="link"></slot>
+    </span>
+    <span class="gh-thread-body"><slot name="comments"></slot></span>
+  </span>
+</template>
+<template id="tpl-gh-comment">
+  <span class="gh-comment">
+    <span data-if="reply" class="gh-comment-meta"><strong><slot name="author"></slot></strong> · <slot name="time"></slot></span>
+    <slot name="body"></slot>
+  </span>
+</template>

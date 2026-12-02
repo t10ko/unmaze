@@ -1,0 +1,44 @@
+<template id="tpl-gh-setup-steps">
+  <div>
+    <p class="gh-sec-note">How to set it up:</p>
+    <ol class="gh-steps">
+      <li>An org Owner adds it once: claude.ai → Settings → Connectors → Add custom connector. On Team and Enterprise plans only Owners can add one.</li>
+      <li>Name: “<slot name="server"></slot>”. URL: https://api.githubcopilot.com/mcp/</li>
+      <li>Then each person opens Settings → Connectors, clicks Connect next to “<slot name="server"></slot>” and signs in to GitHub.</li>
+      <li>If GitHub's sign-in fails, the Owner registers a GitHub OAuth app with callback https://claude.ai/api/mcp/auth_callback and puts its client ID and secret in the connector's advanced settings.</li>
+    </ol>
+  </div>
+</template>
+<template id="tpl-gh-live">
+  <div class="gh-box is-live">
+    <strong>Live from GitHub</strong>
+    <p>Reviews, checks and comments refresh every minute while this board is open.<slot name="updated"></slot></p>
+    <button type="button" class="gh-btn" data-gh-action="refresh">Refresh now</button>
+  </div>
+</template>
+<template id="tpl-gh-ready">
+  <div class="gh-box is-neutral">
+    <strong><slot name="heading"></slot></strong>
+    <p><slot name="snapshot"></slot></p>
+    <p>Live updates need a GitHub connector in claude.ai. An org Owner adds it once, then each person signs in.</p>
+    <slot name="steps"></slot>
+    <p data-if="retry" class="gh-sec-note">Your last try found no “<slot name="server"></slot>” connector in your claude.ai account.</p>
+    <button data-if="retry" type="button" class="gh-linkbtn" data-gh-action="connect">Try again anyway</button>
+    <button data-if="firstTry" type="button" class="gh-btn" data-gh-action="connect">I have a connector — connect</button>
+    <p data-if="firstTry" class="gh-sec-note">claude.ai asks first. If its dialog says “No matching connector found”, your org has no GitHub connector yet: close it and follow the steps above.</p>
+  </div>
+</template>
+<template id="tpl-gh-connecting">
+  <div class="gh-box is-neutral"><strong><slot name="heading"></slot></strong></div>
+</template>
+<template id="tpl-gh-offline">
+  <div class="gh-box is-offline">
+    <strong>Not live</strong>
+    <p><slot name="reason"></slot></p>
+    <p><slot name="snapshot"></slot></p>
+    <slot name="steps"></slot>
+    <button data-if="permissions" type="button" class="gh-btn" data-gh-action="permissions">Open permissions</button>
+    <button data-if="retry" type="button" class="gh-btn" data-gh-action="connect">Try again</button>
+    <p class="gh-sec-note">Comment boxes still work: they copy your text and open the exact line on GitHub.</p>
+  </div>
+</template>

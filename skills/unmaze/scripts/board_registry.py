@@ -22,10 +22,12 @@ import json
 import os
 from pathlib import Path
 import re
-import subprocess
 import sys
 import time
 from typing import Any
+
+from unmaze.json_files import read_json
+from unmaze.git import current_branch, git_output, git_state_dir, pushed_sha, slugify
 
 # A shell word, including quoted parts with spaces: `"credential.helper=!f() { ...; }; f"`.
 _SHELL_WORD = r"""(?:[^\s"'\\]|\\.|"(?:[^"\\]|\\.)*"|'[^']*')+"""
@@ -40,48 +42,13 @@ _PUSH_OUTPUT_RE = re.compile(r"(?:^|[\n\"'])To \S+|Everything up-to-date")
 SCRIPT_PATH = Path(__file__).resolve()
 
 
-def _git(args: list[str], cwd: str) -> str | None:
-    try:
-        res = subprocess.run(
-            ["git", *args], cwd=cwd, capture_output=True, text=True, check=False, timeout=5
-        )
-    except (OSError, subprocess.SubprocessError):
-        return None
-    if res.returncode != 0:
-        return None
-    return res.stdout.strip()
-
-
-def git_state_dir(cwd: str) -> Path | None:
-    common = _git(["rev-parse", "--git-common-dir"], cwd)
-    if not common:
-        return None
-    common_path = Path(common)
-    if not common_path.is_absolute():
-        common_path = (Path(cwd) / common_path).resolve()
-    return common_path / "unmaze"
-
-
-def current_branch(cwd: str) -> str | None:
-    branch = _git(["rev-parse", "--abbrev-ref", "HEAD"], cwd)
-    return branch if branch and branch != "HEAD" else None
-
-
-def pushed_sha(cwd: str) -> str | None:
-    """The commit the remote branch points at (what reviewers see), else local HEAD."""
-    return _git(["rev-parse", "@{upstream}"], cwd) or _git(["rev-parse", "HEAD"], cwd)
-
-
-def slugify(value: str) -> str:
-    return re.sub(r"[^A-Za-z0-9._-]+", "-", value).strip("-")[:80] or "review"
-
 
 def load_registry(state_dir: Path) -> dict[str, Any]:
     path = state_dir / "boards.json"
     if not path.is_file():
         return {"boards": {}}
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        data = read_json(path)
     except (OSError, json.JSONDecodeError):
         return {"boards": {}}
     if not isinstance(data, dict) or not isinstance(data.get("boards"), dict):
@@ -107,7 +74,7 @@ def board_status(cwd: str, *, just_pushed: bool = False) -> dict[str, Any] | Non
     built = str(entry.get("built_sha") or "")
     if just_pushed:
         # A push to a URL (`git push https://... HEAD:x`) leaves the remote-tracking ref behind.
-        now_sha = _git(["rev-parse", "HEAD"], cwd)
+        now_sha = git_output(["rev-parse", "HEAD"], cwd)
     else:
         now_sha = pushed_sha(cwd)
         if now_sha and now_sha == entry.get("seen_sha"):
@@ -116,7 +83,7 @@ def board_status(cwd: str, *, just_pushed: bool = False) -> dict[str, Any] | Non
             now_sha = entry.get("notified_sha") or built
     new_commits = None
     if built and now_sha and built != now_sha:
-        count = _git(["rev-list", "--count", f"{built}..{now_sha}"], cwd)
+        count = git_output(["rev-list", "--count", f"{built}..{now_sha}"], cwd)
         new_commits = int(count) if count and count.isdigit() else None
     return {
         "branch": branch,
@@ -148,7 +115,7 @@ def cmd_record(args: argparse.Namespace) -> int:
     manifest_path = work_dir / "diff-manifest.json"
     meta: dict[str, Any] = {}
     if manifest_path.is_file():
-        meta = json.loads(manifest_path.read_text(encoding="utf-8")).get("meta") or {}
+        meta = read_json(manifest_path).get("meta") or {}
     state_dir = git_state_dir(args.repo)
     if not state_dir:
         print("Error: not inside a git repository, so the board can't be tracked.", file=sys.stderr)
@@ -220,7 +187,7 @@ def refresh_instructions(status: dict[str, Any], *, reason: str) -> str:
         f"unmaze: {reason} The published review board for branch `{status['branch']}` "
         f"({status['url']}) was built at {short(status.get('built_sha'))}, and the branch is now at "
         f"{short(status.get('current_sha'))} ({commit_txt}). Refresh the board now, without waiting for "
-        f"the user to ask: run the unmaze skill with `--refresh` (its \"Refresh a Published Board\" section). "
+        f"the user to ask: run the unmaze skill with `--refresh` (follow its published-board refresh instructions). "
         f"Reuse work dir `{status['work_dir']}`, and republish to the same URL (read it with the Artifact "
         f"tool first, then publish with that `url`) so every link to it keeps working. If the user says "
         f"they don't want automatic refreshes, run `python3 \"{SCRIPT_PATH}\" pause`."

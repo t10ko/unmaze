@@ -1,0 +1,94 @@
+<dialog id="gh-dialog" class="gh-dialog" aria-labelledby="gh-dialog-title">
+  <div class="gh-resize" data-gh-resize title="Drag to resize" aria-hidden="true"></div>
+  <div class="gh-dlg-head">
+    <h2 id="gh-dialog-title">GitHub</h2>
+    <span class="gh-dlg-actions">
+      <button type="button" class="gh-btn" data-gh-wide aria-pressed="false">Wider</button>
+      <button type="button" class="gh-btn" data-gh-close aria-label="Close GitHub panel">Close ✕</button>
+    </span>
+  </div>
+  <div id="gh-dialog-body" class="gh-dlg-body"></div>
+</dialog>
+
+<template id="tpl-gh-sections">
+  <section id="gh-sec-connection" class="gh-sec">
+    <h3>Connection</h3>
+    <slot name="connection"></slot>
+  </section>
+  <section id="gh-sec-reviews" class="gh-sec">
+    <h3>Reviews</h3>
+    <p><slot name="decision"></slot></p>
+    <ul data-if="reviews" class="gh-list"><slot name="reviews"></slot></ul>
+    <p data-if="noReviews" class="gh-sub">Nobody has reviewed this PR yet.</p>
+    <p data-if="requested" class="gh-sub">Waiting on: <slot name="requested"></slot></p>
+    <p data-if="reviewsSource" class="gh-sec-note"><slot name="reviewsSource"></slot></p>
+  </section>
+  <section id="gh-sec-checks" class="gh-sec">
+    <h3>Checks</h3>
+    <p data-if="checks"><slot name="checkSummary"></slot></p>
+    <ul data-if="checks" class="gh-list"><slot name="checks"></slot></ul>
+    <p data-if="checksTruncated" class="gh-sec-note">Only the first 100 checks are listed.</p>
+    <p data-if="noChecks" class="gh-sub">No checks reported for the latest commit.</p>
+    <p data-if="checksSource" class="gh-sec-note"><slot name="checksSource"></slot></p>
+  </section>
+  <section id="gh-sec-threads" class="gh-sec">
+    <h3>Comments on the code</h3>
+    <p data-if="noThreads" class="gh-sub">No comments on the code yet.</p>
+    <ul data-if="threads" class="gh-list"><slot name="threads"></slot></ul>
+    <p data-if="resolved" class="gh-sub"><slot name="resolved"></slot> — shown folded inside the walkthrough.</p>
+    <p data-if="threadsTruncated" class="gh-sec-note">Only the first 100 threads are included.</p>
+    <p data-if="threadsSource" class="gh-sec-note"><slot name="threadsSource"></slot></p>
+  </section>
+  <section id="gh-sec-conversation" class="gh-sec">
+    <h3>Conversation</h3>
+    <slot name="conversation"></slot>
+    <p data-if="noConversation" class="gh-sub">No conversation comments yet.</p>
+    <div class="gh-general">
+      <textarea rows="3" placeholder="Leave a comment on the whole PR" aria-label="Comment on the whole PR"></textarea>
+      <div class="gh-composer-actions">
+        <slot name="postButton"></slot>
+        <span class="gh-msg" role="status"></span>
+      </div>
+    </div>
+    <p data-if="conversationSource" class="gh-sec-note"><slot name="conversationSource"></slot></p>
+  </section>
+</template>
+
+<template id="tpl-gh-review">
+  <li>
+    <slot name="state"></slot>
+    <strong class="gh-grow"><slot name="author"></slot></strong>
+    <slot name="time"></slot>
+    <slot name="link"></slot>
+  </li>
+</template>
+<template id="tpl-gh-check">
+  <li>
+    <span class="gh-ico"><slot name="icon"></slot></span>
+    <span class="gh-grow"><span><slot name="name"></slot></span><span data-if="group" class="gh-sub"> · <slot name="group"></slot></span></span>
+    <slot name="link"></slot>
+  </li>
+</template>
+<template id="tpl-gh-thread-summary">
+  <li>
+    <span class="gh-grow">
+      <code><slot name="location"></slot></code>
+      <span class="gh-sub"> · <slot name="author"></slot> · <slot name="age"></slot></span>
+      <span class="gh-p"><slot name="excerpt"></slot></span>
+      <span data-if="outdated" class="gh-chip gh-muted">On an older version</span>
+    </span>
+    <button data-if="placed" type="button" class="gh-btn" data-gh-jump>Show</button>
+    <slot name="link"></slot>
+  </li>
+</template>
+<template id="tpl-gh-conversation-item">
+  <div class="gh-conv-item">
+    <div class="gh-conv-head">
+      <strong><slot name="author"></slot></strong>
+      <slot name="state"></slot>
+      <slot name="time"></slot>
+      <slot name="link"></slot>
+    </div>
+    <slot name="body"></slot>
+  </div>
+</template>

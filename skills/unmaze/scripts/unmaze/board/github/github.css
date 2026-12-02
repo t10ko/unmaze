@@ -1,0 +1,61 @@
+.gh-pill:focus-visible, .gh-btn:focus-visible, .gh-add-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.gh-ico { font-weight: 800; }
+.gh-ok { color: var(--add-fg); }
+.gh-bad { color: var(--del-fg); }
+.gh-wait { color: var(--warn-fg); }
+.gh-merged { color: var(--tok-fn); }
+.gh-muted { color: var(--muted); }
+
+.gh-linkbtn { appearance: none; border: 0; background: none; padding: 0; color: var(--accent); font: inherit; font-size: 0.8rem; cursor: pointer; text-decoration: underline; }
+
+.gh-sub { color: var(--muted); font-size: 0.78rem; }
+.gh-chip {
+  flex: none;
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 0.02rem 0.42rem;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  white-space: nowrap;
+}
+.gh-link { color: var(--accent); text-decoration: none; white-space: nowrap; font-size: 0.78rem; }
+.gh-link:hover { text-decoration: underline; }
+.gh-btn {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 6px;
+  padding: 0.25rem 0.7rem;
+  font: 600 0.78rem/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  cursor: pointer;
+}
+.gh-btn:hover { border-color: var(--text); }
+.gh-btn-primary { background: var(--accent); border-color: var(--accent); color: var(--surface); }
+.gh-btn-primary:hover { filter: brightness(1.08); border-color: var(--accent); }
+.gh-btn[disabled] { opacity: 0.6; cursor: progress; }
+
+.gh-body { overflow-wrap: anywhere; }
+.gh-body .gh-p { display: block; margin: 0.2rem 0; }
+.gh-body .gh-code-block {
+  display: block;
+  margin: 0.35rem 0;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.76rem;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-x: auto;
+}
+.gh-body .gh-code-label { display: block; font-size: 0.7rem; font-weight: 700; color: var(--add-fg); margin-top: 0.35rem; }
+.gh-body code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.8em;
+  padding: 0 0.25rem;
+  border-radius: 4px;
+  background: var(--surface);
+}
+.gh-body a { color: var(--accent); }

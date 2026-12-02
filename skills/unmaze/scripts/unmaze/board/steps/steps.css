@@ -1,0 +1,161 @@
+/* Note: `hidden="until-found"` uses `content-visibility: hidden` (NOT `display: none`),
+   so `.steps-stack` must NOT use `display: flex` + `gap` (which adds N * gap above Step N). */
+.step-panel[hidden="until-found"] {
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  block-size: 0 !important;
+  overflow: hidden !important;
+}
+
+.step-panel:not([hidden]) ~ .step-panel:not([hidden]) {
+  margin-top: 1.25rem;
+}
+
+.step-card {
+  container-type: inline-size;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 1.5rem 1.75rem 1.6rem;
+}
+
+@container (max-width: 560px) {
+  .step-card { padding: 1.1rem 1rem 1.2rem; }
+}
+
+.eyebrow {
+  margin: 0 0 0.45rem;
+  font-size: 0.77rem;
+  color: var(--muted);
+  font-weight: 560;
+}
+
+.step-title {
+  margin: 0 0 0.85rem;
+  font-size: 1.24rem;
+  font-weight: 660;
+  line-height: 1.3;
+}
+
+.lead-text {
+  max-width: 62ch;
+  margin: 0 0 1.35rem;
+  font-size: 1rem;
+  line-height: 1.65;
+}
+
+.lead-subtle {
+  margin: 0 0 0.85rem;
+  font-size: 0.87rem;
+  color: var(--muted);
+}
+
+/* Rotated Formatting Containers: Tables, Anchored Lists, Concept Chips */
+.table-wrap {
+  margin: 0 0 1.4rem;
+  max-width: 110ch;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.mod-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+  line-height: 1.55;
+}
+
+.mod-table th, .mod-table td {
+  padding: 0.6rem 0.85rem;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+}
+
+.mod-table th {
+  background: var(--subtle);
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.mod-table tr:last-child td { border-bottom: 0; }
+
+.inline-jump {
+  appearance: none;
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-weight: 620;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.inline-jump:hover { text-decoration: underline; }
+
+.anchored-list {
+  margin: 0 0 1.4rem;
+  padding-left: 1.2rem;
+  max-width: 64ch;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  font-size: 0.95rem;
+  line-height: 1.65;
+}
+
+/* Callouts */
+.callout {
+  margin: 0 0 1.25rem;
+  padding: 0.75rem 1rem;
+  max-width: 72ch;
+  border-left: 3px solid var(--warn-fg);
+  background: var(--warn-bg);
+  border-radius: 0 6px 6px 0;
+  font-size: 0.92rem;
+  line-height: 1.6;
+}
+
+.callout-decision {
+  border-left-color: var(--accent);
+  background: var(--subtle);
+}
+
+.compact-list { margin: 0.3rem 0 0; padding-left: 1.15rem; }
+
+.step-footer {
+  margin-top: 1.25rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.nav-btn {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 7px;
+  padding: 0.42rem 0.85rem;
+  font-size: 0.84rem;
+  font-weight: 550;
+  cursor: pointer;
+}
+
+.nav-btn:hover { border-color: var(--text); }
+
+.nav-btn-primary {
+  background: var(--text);
+  color: var(--surface);
+  border-color: var(--text);
+}
+
+.nav-btn-primary:hover { opacity: 0.9; }
+.coverage-note, .done-badge { font-size: 0.8rem; color: var(--muted); }
+.done-badge { color: var(--add-fg); font-weight: 600; }

@@ -1,0 +1,150 @@
+/* Clickable Project & Task Concept Links (subtle dotted underline in prose) */
+.concept-link {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 540;
+  padding: 0 0.08rem;
+  margin: 0;
+  border-radius: 3px;
+  text-decoration-line: underline;
+  text-decoration-style: dotted;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.concept-link:hover {
+  background: var(--accent-soft);
+  text-decoration-style: solid;
+}
+
+.concept-link-code {
+  font-family: ui-monospace, SFMono-Regular, monospace;
+  font-size: 0.86em;
+  font-weight: 600;
+  padding: 0.06rem 0.32rem;
+  border-radius: 5px;
+  background: var(--accent-soft);
+}
+
+.concept-new-tag {
+  font-size: 0.65rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  padding: 0.04rem 0.3rem;
+  border-radius: 4px;
+  color: var(--add-fg);
+  background: var(--add-bg);
+}
+
+.concept-dot {
+  font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 0.68em;
+  font-weight: 700;
+  inline-size: 1.15em;
+  block-size: 1.15em;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--surface);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.concepts-Primer-box {
+  margin: 0 0 1rem;
+  padding: 0.65rem 0.85rem;
+  border-radius: 8px;
+  background: var(--subtle);
+  border: 1px solid var(--border);
+}
+
+.concept-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.4rem;
+}
+
+.concept-chip {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--accent);
+  border-radius: 999px;
+  padding: 0.22rem 0.6rem;
+  font-size: 0.79rem;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.concept-chip:hover { border-color: var(--accent); }
+
+.concept-dialog {
+  width: min(92vw, 580px);
+}
+
+.concept-modal-body {
+  padding: 1rem 1.15rem 1.2rem;
+}
+
+.concept-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  margin-bottom: 0.65rem;
+}
+
+.concept-origin-pill {
+  display: inline-block;
+  font-size: 0.72rem;
+  font-weight: 660;
+  padding: 0.14rem 0.48rem;
+  border-radius: 999px;
+  background: var(--subtle);
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+
+.concept-origin-pill.is-new {
+  color: var(--add-fg);
+  background: var(--add-bg);
+  border-color: transparent;
+}
+
+.concept-file-pill {
+  display: inline-block;
+  font-size: 0.76rem;
+  padding: 0.15rem 0.45rem;
+  border-radius: 5px;
+  background: var(--subtle);
+  color: var(--muted);
+}
+
+.concept-sec h3 {
+  margin: 0.2rem 0 0.4rem;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.concept-jumps {
+  margin-top: 0.9rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border);
+}
+
+.concept-jump-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.4rem;
+}

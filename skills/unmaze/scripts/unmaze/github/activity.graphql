@@ -1,0 +1,77 @@
+
+query($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $number) {
+      number
+      url
+      state
+      isDraft
+      author { login }
+      baseRefOid
+      reviewDecision
+      mergeable
+      headRefOid
+      latestReviews(first: 50) {
+        nodes { author { login } state submittedAt url }
+      }
+      reviewRequests(first: 50) {
+        nodes {
+          requestedReviewer {
+            __typename
+            ... on User { login }
+            ... on Team { name slug }
+            ... on Bot { login }
+            ... on Mannequin { login }
+          }
+        }
+      }
+      reviews(last: 100) {
+        nodes { author { login } state body submittedAt url }
+      }
+      comments(last: 100) {
+        nodes { author { login } body createdAt url }
+      }
+      reviewThreads(first: 100) {
+        pageInfo { hasNextPage }
+        nodes {
+          id
+          path
+          line
+          startLine
+          originalLine
+          diffSide
+          isResolved
+          isOutdated
+          subjectType
+          comments(first: 50) {
+            nodes { author { login } body createdAt url }
+          }
+        }
+      }
+      commits(last: 1) {
+        nodes {
+          commit {
+            oid
+            statusCheckRollup {
+              state
+              contexts(first: 100) {
+                pageInfo { hasNextPage }
+                nodes {
+                  __typename
+                  ... on CheckRun {
+                    name
+                    status
+                    conclusion
+                    detailsUrl
+                    checkSuite { workflowRun { workflow { name } } }
+                  }
+                  ... on StatusContext { context state targetUrl }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

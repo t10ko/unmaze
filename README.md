@@ -328,11 +328,29 @@ The screenshots and GIFs in this README are captured from that demo with `node t
 
 ## Contributing
 
-Issues and pull requests are welcome. Run the tests with:
+Issues and pull requests are welcome. Both skills keep their invocation instructions in `SKILL.md` and their detailed workflows in `references/`. The Python commands stay in `skills/unmaze/scripts/`. Their shared implementation lives in the `unmaze/` package beside them.
+
+| To change | Start in |
+| --- | --- |
+| Diff inputs, hunk slices or file timelines | `scripts/unmaze/diff/` |
+| Plan validation, concept selection or refresh | `scripts/unmaze/plan/` |
+| GitHub activity or code ownership | `scripts/unmaze/github/` or `scripts/unmaze/owners/` |
+| Saved QA runs, rerun decisions, preflight checks and GIF reuse | [scripts/unmaze/e2e/](skills/unmaze/scripts/unmaze/e2e/) |
+| Board shell and assembly | [board.html](skills/unmaze/scripts/unmaze/board/board.html) and [document.py](skills/unmaze/scripts/unmaze/board/document.py) |
+| Board components | [board/](skills/unmaze/scripts/unmaze/board/) |
+| Companion Markdown guide | `scripts/unmaze/markdown.py` |
+
+The paths in the table are relative to `skills/unmaze/`. Each board component owns its HTML, CSS, browser behavior, and any Python that prepares its view. For example, [diff/](skills/unmaze/scripts/unmaze/board/diff/) contains the card template, code-row renderer, styles, and click handlers. Larger components have subfolders such as [github/composer/](skills/unmaze/scripts/unmaze/board/github/composer/).
+
+At build time, Python fills `${field}` placeholders with escaped values or rendered HTML fragments. In the browser, the shared template helper clones native `<template>` elements and fills named slots with text or DOM nodes. The compiler embeds the templates, styles and scripts in one HTML file that opens from disk.
+
+Run the full suite from the repository root.
 
 ```bash
 python3 -m unittest tests.test_unmaze
 ```
+
+Set `CHROME_BIN` to a Chromium executable to include the standalone board’s browser test.
 
 ## License
 

@@ -1,0 +1,9 @@
+.gh-box, .gh-box p, .gh-steps li { overflow-wrap: anywhere; }
+
+.gh-box { border-radius: 10px; padding: 0.75rem 0.9rem; background: var(--subtle); border: 1px solid var(--border); }
+.gh-box.is-offline { background: var(--warn-bg); border-color: transparent; }
+.gh-box.is-live { background: var(--add-bg); border-color: transparent; }
+.gh-box p { margin: 0.25rem 0; }
+.gh-box strong { font-size: 0.92rem; }
+.gh-steps { margin: 0.4rem 0 0; padding-inline-start: 1.2rem; display: grid; gap: 0.2rem; }
+.gh-steps code { font-size: 0.8em; }

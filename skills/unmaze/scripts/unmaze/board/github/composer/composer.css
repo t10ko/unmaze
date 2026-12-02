@@ -1,0 +1,59 @@
+.diff-view .dl { position: relative; }
+
+.gh-add-btn {
+  position: absolute;
+  left: 0.15rem;
+  top: 50%;
+  transform: translateY(-50%);
+  inline-size: 1.15rem;
+  block-size: 1.15rem;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: var(--accent);
+  color: var(--surface);
+  font: 800 0.85rem/1 -apple-system, BlinkMacSystemFont, sans-serif;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 2;
+}
+.gh-composer {
+  position: sticky;
+  left: 0;
+  box-sizing: border-box;
+  inline-size: 100cqi;
+  max-inline-size: 100cqi;
+  display: block;
+  margin: 0.35rem 0;
+  padding: 0.6rem 0.85rem;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  background: var(--surface);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 0.82rem;
+  white-space: normal;
+}
+.gh-composer-head { display: block; color: var(--muted); font-size: 0.76rem; margin-bottom: 0.35rem; }
+.gh-composer textarea, .gh-general textarea {
+  box-sizing: border-box;
+  display: block;
+  inline-size: 100%;
+  min-block-size: 4.5rem;
+  padding: 0.45rem 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  font: 0.84rem/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  resize: vertical;
+}
+.gh-composer-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem; margin-top: 0.45rem; }
+.gh-msg { font-size: 0.76rem; color: var(--muted); }
+.gh-msg.is-error { color: var(--del-fg); }
+.gh-msg.is-ok { color: var(--add-fg); }
+
+@media (forced-colors: active) {
+  .gh-composer { border: 1px solid CanvasText; }
+}

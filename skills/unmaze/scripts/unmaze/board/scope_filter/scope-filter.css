@@ -1,0 +1,291 @@
+/* Pronounced Top-Bar Area Filter Trigger & 2-Level Tree Popover */
+.scope-filter-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  position: relative;
+}
+
+.scope-trigger-btn {
+  appearance: none;
+  border: 1.5px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 8px;
+  min-block-size: 34px;
+  padding: 0.36rem 0.72rem;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 650;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42rem;
+}
+
+.scope-trigger-btn:hover {
+  border-color: var(--accent);
+}
+
+.scope-trigger-btn.is-filtered {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.scope-icon {
+  font-size: 0.9rem;
+  color: var(--accent);
+}
+
+.scope-trigger-badge {
+  font-family: ui-monospace, SFMono-Regular, monospace;
+  font-size: 0.71rem;
+  font-weight: 700;
+  padding: 0.08rem 0.42rem;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--muted);
+  border: 1px solid var(--border);
+}
+
+.scope-trigger-btn.is-filtered .scope-trigger-badge {
+  background: var(--accent);
+  color: #ffffff;
+  border-color: var(--accent);
+}
+
+.scope-trigger-btn.is-filtered .scope-trigger-badge {
+  color: #0b0f16;
+}
+
+.scope-reset-btn {
+  appearance: none;
+  border: 1px solid var(--accent);
+  background: transparent;
+  color: var(--accent);
+  border-radius: 7px;
+  padding: 0.34rem 0.56rem;
+  font-size: 0.75rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.scope-reset-btn[hidden] { display: none; }
+.scope-reset-btn:hover { background: var(--accent-soft); }
+
+.scope-popover {
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  padding: 0;
+  width: min(92vw, 390px);
+  max-height: min(82vh, 580px);
+  overflow-y: auto;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.28);
+}
+
+@supports (position-area: block-end) {
+  .scope-trigger-btn {
+    anchor-name: --scope-trigger;
+  }
+  [popover].scope-popover {
+    position-anchor: --scope-trigger;
+    inset: auto;
+    margin: 0.35rem 0 0;
+    position-area: block-end span-inline-end;
+    position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+  }
+}
+
+@supports not (position-area: block-end) {
+  [popover].scope-popover {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+  }
+}
+
+.scope-pop-head {
+  padding: 0.65rem 0.85rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--subtle);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.scope-pop-title {
+  display: block;
+  font-size: 0.83rem;
+}
+
+.scope-pop-sub {
+  display: block;
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.scope-all-btn {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--accent);
+  border-radius: 6px;
+  padding: 0.22rem 0.52rem;
+  font-size: 0.74rem;
+  font-weight: 650;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.scope-all-btn:hover { border-color: var(--accent); }
+
+.scope-tree {
+  padding: 0.45rem 0.55rem 0.6rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.scope-surface-group {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.scope-row {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.34rem 0.55rem;
+}
+
+.scope-surface-row {
+  background: var(--subtle);
+  font-weight: 650;
+}
+
+.scope-area-list {
+  display: flex;
+  flex-direction: column;
+  padding: 0.2rem 0 0.25rem 1.45rem;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+}
+
+.scope-surface-group.is-collapsed .scope-area-list {
+  display: none;
+}
+
+.scope-exp-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  padding: 0.1rem 0.2rem;
+  font-size: 0.78rem;
+  cursor: pointer;
+  line-height: 1;
+}
+
+.scope-label {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.48rem;
+  flex: 1;
+  min-width: 0;
+  min-block-size: 28px;
+  cursor: pointer;
+  font-size: 0.81rem;
+}
+
+.scope-surface-name, .scope-area-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.scope-area-name {
+  font-weight: 500;
+}
+
+.scope-meta-count {
+  font-family: ui-monospace, SFMono-Regular, monospace;
+  font-size: 0.69rem;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.scope-only-btn {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  border-radius: 5px;
+  padding: 0.1rem 0.38rem;
+  font-size: 0.69rem;
+  font-weight: 650;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.scope-only-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+/* Accessible Custom Checkboxes (Checked ✓ & Indeterminate −) */
+.cb-input {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
+.cb-box {
+  inline-size: 1.05rem;
+  block-size: 1.05rem;
+  border: 1.75px solid var(--muted);
+  border-radius: 4px;
+  background: var(--surface);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.cb-box {
+  color: #0b0f16;
+}
+
+.cb-svg { display: none; }
+
+.cb-input:is(:checked, :indeterminate) + .cb-box {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.cb-input:checked + .cb-box .cb-svg-check { display: block; }
+.cb-input:indeterminate + .cb-box .cb-svg-dash { display: block; }
+
+.cb-input:focus-visible + .cb-box {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.steps-stack {
+  max-width: 1140px;
+  margin: 0 auto;
+}

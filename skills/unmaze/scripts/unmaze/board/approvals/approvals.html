@@ -1,0 +1,10 @@
+<template id="tpl-owner-tag">
+  <span class="appr-tag">Owners: <slot name="owners"></slot></span>
+</template>
+<template id="tpl-approval-group">
+  <strong><slot name="owners"></slot></strong>
+</template>
+<template id="tpl-approval-summary">
+  <p class="lead-text"><slot name="lead"></slot></p>
+  <p data-if="alternative" class="appr-alt">Without <slot name="catchAll"></slot>: <slot name="alternative"></slot>.</p>
+</template>

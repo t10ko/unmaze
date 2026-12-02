@@ -1,0 +1,144 @@
+:root {
+  --rail-light: #eef1f6;
+  --rail-dark: #0b0f16;
+  --bg-light: #f8f9fb;
+  --bg-dark: #11161f;
+  --surface-light: #ffffff;
+  --surface-dark: #171d28;
+  --subtle-light: #f2f4f8;
+  --subtle-dark: #1e2634;
+  --border-light: #dfe4ec;
+  --border-dark: #2c3545;
+  --text-light: #1e232a;
+  --text-dark: #e6edf5;
+  --muted-light: #5b6573;
+  --muted-dark: #8c98a9;
+  --accent-light: #0969da;
+  --accent-dark: #58a6ff;
+  --accent-soft-light: #e0effe;
+  --accent-soft-dark: #192b44;
+
+  --add-bg-light: #e6ffec;
+  --add-bg-dark: #122920;
+  --add-fg-light: #1a7f37;
+  --add-fg-dark: #3fb950;
+  --del-bg-light: #ffebe9;
+  --del-bg-dark: #30181c;
+  --del-fg-light: #cf222e;
+  --del-fg-dark: #f85149;
+
+  --warn-bg-light: #fff8c5;
+  --warn-bg-dark: #2b2413;
+  --warn-fg-light: #9a6700;
+  --warn-fg-dark: #e3b341;
+
+  --kw-light: #cf222e;
+  --kw-dark: #ff7b72;
+  --str-light: #0a3069;
+  --str-dark: #a5d6ff;
+  --cmt-light: #6e7781;
+  --cmt-dark: #8b949e;
+  --typ-light: #953800;
+  --typ-dark: #ffa657;
+  --fn-light: #8250df;
+  --fn-dark: #d2a8ff;
+  --num-light: #0550ae;
+  --num-dark: #79c0ff;
+
+  /* unmaze guides are dark only. */
+  color-scheme: dark;
+  --rail: var(--rail-dark);
+  --bg: var(--bg-dark);
+  --surface: var(--surface-dark);
+  --subtle: var(--subtle-dark);
+  --border: var(--border-dark);
+  --text: var(--text-dark);
+  --muted: var(--muted-dark);
+  --accent: var(--accent-dark);
+  --accent-soft: var(--accent-soft-dark);
+  --add-bg: var(--add-bg-dark);
+  --add-fg: var(--add-fg-dark);
+  --del-bg: var(--del-bg-dark);
+  --del-fg: var(--del-fg-dark);
+  --warn-bg: var(--warn-bg-dark);
+  --warn-fg: var(--warn-fg-dark);
+  --tok-kw: var(--kw-dark);
+  --tok-str: var(--str-dark);
+  --tok-cmt: var(--cmt-dark);
+  --tok-typ: var(--typ-dark);
+  --tok-fn: var(--fn-dark);
+  --tok-num: var(--num-dark);
+  --scroll-thumb: #6e7681;
+  --scroll-track: transparent;
+
+  scrollbar-color: var(--scroll-thumb) var(--scroll-track);
+}
+
+@supports not (scrollbar-color: auto) {
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border-radius: 4px; }
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background: var(--rail);
+  color: var(--text);
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+
+code, pre {
+  font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+}
+
+.inline-code {
+  font-size: 0.85em;
+  padding: 0.1rem 0.34rem;
+  border-radius: 5px;
+  background: var(--subtle);
+  border: 1px solid var(--border);
+}
+
+html {
+  scroll-padding-top: 4.2rem;
+}
+
+/* Modals (<dialog> for Concept Primer & Image Zoom) */
+.modal-dialog {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 0;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+}
+
+.modal-dialog::backdrop { background: rgba(0, 0, 0, 0.65); }
+
+.modal-bar {
+  padding: 0.7rem 1rem;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.modal-title {
+  margin: 0;
+  font-size: 1.02rem;
+  font-weight: 680;
+}
+
+.foot-hint {
+  max-width: 1020px;
+  margin: 1.5rem auto 0;
+  text-align: center;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.foot-credit { margin: 0.45rem 0 0; }
+.foot-credit a { color: inherit; font-weight: 650; text-underline-offset: 2px; }

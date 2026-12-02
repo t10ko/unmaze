@@ -1,0 +1,15 @@
+<figure class="visual-card"${attributes}>
+  <div class="visual-head">
+    <span class="vis-head-left">${role}<span class="vis-badge">${source}</span></span>
+    <div class="visual-actions">
+      ${figma}
+    </div>
+  </div>
+  <div class="visual-stage-wrap">
+    <div class="visual-stage" style="--vis-ar: ${aspect}" role="button" tabindex="0" aria-label="Zoom ${source} screenshot" title="Click to zoom">
+      <img src="${src}" alt="${alt}" width="${width}" height="${height}"${loading}>
+      ${annotations}
+    </div>
+  </div>
+  ${caption}
+</figure>

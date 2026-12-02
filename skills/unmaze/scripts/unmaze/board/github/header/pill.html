@@ -1,0 +1,8 @@
+<template id="tpl-gh-pill">
+  <button type="button" class="gh-pill">
+    <span data-if="connection" class="gh-dot" aria-hidden="true"></span>
+    <span data-if="icon" class="gh-ico" aria-hidden="true"><slot name="icon"></slot></span>
+    <span><slot name="label"></slot></span>
+    <span data-if="detail" class="gh-long"><slot name="detail"></slot></span>
+  </button>
+</template>

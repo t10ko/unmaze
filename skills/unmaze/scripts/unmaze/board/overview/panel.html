@@ -1,0 +1,29 @@
+<section class="step-panel" id="step-overview" data-step-id="step-overview" data-panel-index="0" data-chapter-id="" data-area-ids="*" aria-labelledby="heading-overview">
+  <div class="step-card">
+    <p class="eyebrow">Overview · ${files} files (+${additions} / −${deletions})</p>
+    <h2 id="heading-overview" class="step-title">The Big Picture</h2>
+    ${links}
+    <p class="lead-text">${task}</p>
+    ${context}
+    ${e2e}${pr}
+    ${visuals}
+    <div class="before-after">
+      <div class="ba-item">
+        <span class="ba-label">Before</span>
+        <p>${before}</p>
+      </div>
+      <div class="ba-item">
+        <span class="ba-label">After</span>
+        <p>${after}</p>
+      </div>
+    </div>
+    ${concepts}
+    ${chapters}
+    <div class="step-footer">
+      <span class="coverage-note">Every changed line accounted across ${step_count} steps</span>
+      <button type="button" id="overview-start-btn" class="nav-btn nav-btn-primary" data-nav-dir="next" data-default-label="${start_label}" data-goto-index="1">
+        ${start_label}
+      </button>
+    </div>
+  </div>
+</section>

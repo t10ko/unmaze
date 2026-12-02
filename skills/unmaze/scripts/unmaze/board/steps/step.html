@@ -1,0 +1,22 @@
+<section class="step-panel" id="${id}" data-step-id="${id}" data-panel-index="${index}" data-chapter-id="${chapter}" data-area-ids="${areas}" aria-labelledby="heading-${id}" hidden="until-found">
+  <div class="step-card">
+    <div class="outside-filter-banner" hidden>Showing step outside your active area filter.</div>
+    <p class="eyebrow">${eyebrow}</p>
+    <h2 id="heading-${id}" class="step-title">${title}</h2>
+    ${lead}
+    ${blocks}
+    ${visuals}
+    ${callouts}
+    <div class="hunk-stack">
+      ${cards}
+    </div>
+    <div class="filtered-cards-bar" hidden>
+      <span class="filtered-cards-msg"></span>
+      <button type="button" class="ctx-btn filtered-cards-toggle">Show anyway</button>
+    </div>
+    <div class="step-footer">
+      ${previous}
+      <span class="step-next-wrap">${next_button}</span>
+    </div>
+  </div>
+</section>

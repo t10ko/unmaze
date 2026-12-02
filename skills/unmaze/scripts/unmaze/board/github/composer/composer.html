@@ -1,0 +1,15 @@
+<template id="tpl-gh-line-composer">
+  <span class="gh-composer">
+    <span class="gh-composer-head"><slot name="heading"></slot></span>
+    <textarea rows="3" placeholder="Leave a comment"></textarea>
+    <span class="gh-composer-actions">
+      <slot name="postButton"></slot>
+      <button type="button" class="gh-btn" data-gh-action="cancel">Cancel</button>
+      <span class="gh-msg" role="status"></span>
+      <span data-if="offline" class="gh-msg">Not connected to GitHub: your text is copied and the line opens on GitHub.</span>
+    </span>
+  </span>
+</template>
+<template id="tpl-gh-post-button">
+  <button type="button" class="gh-btn gh-btn-primary"><slot name="label"></slot></button>
+</template>

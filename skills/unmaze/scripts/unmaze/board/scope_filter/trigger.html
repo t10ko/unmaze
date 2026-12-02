@@ -1,0 +1,10 @@
+<div class="scope-filter-group">
+  <button type="button" id="scope-filter-btn" class="scope-trigger-btn" popovertarget="scope-filter-popover" aria-controls="scope-filter-popover" aria-expanded="false">
+    <svg class="scope-icon" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="1.5 2.5 14.5 2.5 9.5 8.2 9.5 13 6.5 14.2 6.5 8.2 1.5 2.5"/></svg>
+    <span id="scope-trigger-text">Filter by Area: All</span>
+    <span id="scope-trigger-badge" class="scope-trigger-badge">${total_main_steps}/${total_main_steps} steps</span>
+    <span aria-hidden="true">▾</span>
+  </button>
+  <button type="button" id="scope-reset-top" class="scope-reset-btn" hidden>Reset ×</button>
+  ${scope_popover_html}
+</div>
