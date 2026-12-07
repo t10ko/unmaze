@@ -122,7 +122,14 @@ const norm = {
     let items = null;
     const runs = asList(p, ["check_runs", "checkRuns", "items"]);
     if (runs) {
-      items = runs.filter((r) => r && r.name).map((r) => {
+      // A cancelled run that a newer run of the same name replaced (a re-run or a re-triggered workflow) is not
+      // counted. These runs carry no workflow name, so same-named runs of different workflows all stay.
+      const named = runs.filter((r) => r && r.name);
+      const at = (r) => String(r.started_at || r.startedAt || "~");
+      const newest = new Map();
+      named.forEach((r) => { if (!newest.has(r.name) || at(r) > newest.get(r.name)) newest.set(r.name, at(r)); });
+      const replaced = (r) => String(r.conclusion || "").toLowerCase() === "cancelled" && at(r) < newest.get(r.name);
+      items = named.filter((r) => !replaced(r)).map((r) => {
         const status = String(r.status || "").toLowerCase(), concl = String(r.conclusion || "").toLowerCase();
         let state = "pending";
         if (status === "completed") {

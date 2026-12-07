@@ -92,6 +92,27 @@ class GitHubTests(ReviewFixture):
         self.assertIsNone(pr_activity.fetch_pr_activity("https://github.com/a/b/pull/1", runner=failing_runner))
         self.assertIsNone(pr_activity.fetch_pr_activity("not a url", runner=failing_runner))
 
+    def test_pr_activity_counts_only_the_newest_run_of_each_check(self) -> None:
+        def run(name, conclusion, started, workflow="Verdict", event="pull_request_target"):
+            status = "COMPLETED" if conclusion else "QUEUED"
+            return {"__typename": "CheckRun", "name": name, "status": status, "conclusion": conclusion, "detailsUrl": None,
+                    "startedAt": started, "checkSuite": {"workflowRun": {"event": event, "workflow": {"name": workflow}}}}
+
+        nodes = [
+            run("verdict", "CANCELLED", "2026-12-07T16:53:10Z"),
+            run("verdict", "SUCCESS", "2026-12-07T16:53:27Z"),
+            run("rerun", "SUCCESS", "2026-12-07T16:00:00Z"),
+            run("rerun", None, None),
+            run("verdict", "FAILURE", "2026-12-07T16:00:00Z", workflow="Other"),
+            run("verdict", "FAILURE", "2026-12-07T16:00:00Z", event="push"),
+        ]
+        graphql = {"data": {"repository": {"pullRequest": {"number": 1, "state": "OPEN", "commits": {"nodes": [
+            {"commit": {"oid": "c" * 40, "statusCheckRollup": {"contexts": {"pageInfo": {"hasNextPage": False}, "nodes": nodes}}}},
+        ]}}}}}
+        snap = pr_activity.normalize_graphql(graphql, fetched_at="2026-12-07T17:00:00Z")
+        self.assertEqual(snap["checks"]["summary"], {"passed": 1, "failed": 2, "pending": 1, "skipped": 0, "total": 4},
+                         "a replaced run is dropped; another workflow's or event's run of the same name is kept")
+
     def test_github_review_status_renders_header_threads_and_markdown(self) -> None:
         manifest = self._build_sample_manifest()
         validated = build_artifact.validate_and_normalize_plan(

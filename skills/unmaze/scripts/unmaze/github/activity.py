@@ -89,6 +89,24 @@ def classify_check(node: dict[str, Any]) -> dict[str, Any] | None:
     return None
 
 
+def latest_check_runs(nodes: list[Any]) -> list[dict[str, Any]]:
+    """Keep only the newest run of each check, so a run that a re-run or a re-triggered workflow replaced is not counted."""
+    newest: dict[tuple[str, str, str], dict[str, Any]] = {}
+    others: list[dict[str, Any]] = []
+    for node in nodes:
+        node = node or {}
+        if node.get("__typename") != "CheckRun":
+            others.append(node)
+            continue
+        run = (node.get("checkSuite") or {}).get("workflowRun") or {}
+        key = (str((run.get("workflow") or {}).get("name") or ""), str(run.get("event") or ""), str(node.get("name") or ""))
+        held = newest.get(key)
+        # A run that has not started yet is newer than any run that has.
+        if held is None or str(node.get("startedAt") or "~") >= str(held.get("startedAt") or "~"):
+            newest[key] = node
+    return list(newest.values()) + others
+
+
 def summarize_checks(items: list[dict[str, Any]]) -> dict[str, int]:
     summary = {"passed": 0, "failed": 0, "pending": 0, "skipped": 0}
     for item in items:
@@ -202,8 +220,8 @@ def normalize_graphql(data: dict[str, Any], *, fetched_at: str | None = None) ->
         rollup = commit.get("statusCheckRollup") or {}
         contexts = rollup.get("contexts") or {}
         checks_truncated = bool((contexts.get("pageInfo") or {}).get("hasNextPage"))
-        for node in (contexts.get("nodes") or [])[:MAX_CHECKS]:
-            item = classify_check(node or {})
+        for node in latest_check_runs(contexts.get("nodes") or [])[:MAX_CHECKS]:
+            item = classify_check(node)
             if item:
                 check_items.append(item)
     order = {"failed": 0, "pending": 1, "passed": 2, "skipped": 3}
