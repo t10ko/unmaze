@@ -1,0 +1,307 @@
+{
+  "schema_version": 1,
+  "fetched_at": "2026-12-08T16:03:51Z",
+  "state": "MERGED",
+  "is_draft": false,
+  "review_decision": null,
+  "mergeable": "CONFLICTING",
+  "head_sha": "08c35ced5ae85062782c77228053bf3e7b587c23",
+  "base_sha": "9283c1559bad01fb71e68516029b264e0bcc6c8b",
+  "author": "yusukebe",
+  "reviews": [
+    {
+      "author": "ashunar0",
+      "state": "COMMENTED",
+      "submitted_at": "2026-12-02T03:14:21Z",
+      "url": "https://github.com/honojs/hono/pull/5693#pullrequestreview-6144184040"
+    }
+  ],
+  "requested_reviewers": [],
+  "checks": {
+    "summary": {
+      "passed": 17,
+      "failed": 0,
+      "pending": 0,
+      "skipped": 2,
+      "total": 19
+    },
+    "items": [
+      {
+        "name": "codecov/patch",
+        "state": "passed",
+        "url": "https://app.codecov.io/gh/honojs/hono/pull/5693",
+        "group": ""
+      },
+      {
+        "name": "codecov/project",
+        "state": "passed",
+        "url": "https://app.codecov.io/gh/honojs/hono/pull/5693",
+        "group": ""
+      },
+      {
+        "name": "autofix",
+        "state": "passed",
+        "url": "https://github.com/honojs/hono/actions/runs/47094493797/job/144211739291",
+        "group": "autofix.ci"
+      },
+      {
+        "name": "Bun",
+        "state": "passed",
+        "url": "https://github.com/honojs/hono/actions/runs/47094493060/job/144211734782",
+        "group": "ci"
+      },
+      {
+        "name": "Bun - Windows",
+        "state": "passed",
+        "url": "https://github.com/honojs/hono/actions/runs/47094493060/job/144211734864",
+        "group": "ci"
+      },
+      {
+        "name": "Checking if it's valid for JSR",
+        "state": "passed",
+        "url": "https://github.com/honojs/hono/actions/runs/47094493060/job/144211734924",
+        "group": "ci"
+      },
+      {
+        "name": "Coverage",
+        "state": "passed",
+        "url": "https://github.com/honojs/hono/actions/runs/47094493060/job/144212443312",
+        "group": "ci"
+      },
+      {
+        "name": "Deno",
+        "state": "passed",
+        "url": "https://github.com/honojs/hono/actions/runs/47094493060/job/144211734327",
+        "group": "ci"
+      },
+      {
+        "name": "Fastly Compute",
+        "state": "passed",
+        "url": "https://github.com/honojs/hono/actions/runs/47094493060/job/144211734805",
+        "group": "ci"
+      },
+      {
+        "name": "HTTP Speed Check on PR",
+        "state": "passed",
+        "url": "https://github.com/honojs/hono/actions/runs/47094493060/job/144211735196",
+        "group": "ci"
+      },
+      {
+        "name": "Main",
+        "state": "passed",
+        "url": "https://github.com/honojs/hono/actions/runs/47094493060/job/144211734919",
+        "group": "ci"
+      },
+      {
+        "name": "Node.js v22.x",
+        "state": "passed",
+        "url": "https://github.com/honojs/hono/actions/runs/47094493060/job/144211735015",
+        "group": "ci"
+      },
+      {
+        "name": "Node.js v24.x",
+        "state": "passed",
+        "url": "https://github.com/honojs/hono/actions/runs/47094493060/job/144211734946",
+        "group": "ci"
+      },
+      {
+        "name": "Node.js v26.x",
+        "state": "passed",
+        "url": "https://github.com/honojs/hono/actions/runs/47094493060/job/144211735107",
+        "group": "ci"
+      },
+      {
+        "name": "Type & Bundle size Check on PR",
+        "state": "passed",
+        "url": "https://github.com/honojs/hono/actions/runs/47094493060/job/144211734941",
+        "group": "ci"
+      },
+      {
+        "name": "workerd",
+        "state": "passed",
+        "url": "https://github.com/honojs/hono/actions/runs/47094493060/job/144211734825",
+        "group": "ci"
+      },
+      {
+        "name": "Adapters",
+        "state": "passed",
+        "url": "https://github.com/honojs/hono/actions/runs/47094493087/job/144211733532",
+        "group": "ci-adapters"
+      },
+      {
+        "name": "Type & Bundle size Check on Main",
+        "state": "skipped",
+        "url": "https://github.com/honojs/hono/actions/runs/47094493060/job/144211737467",
+        "group": "ci"
+      },
+      {
+        "name": "Publish: pkg.pr.new",
+        "state": "skipped",
+        "url": "https://github.com/honojs/hono/actions/runs/47094493253/job/144211737584",
+        "group": "cr"
+      }
+    ],
+    "truncated": false
+  },
+  "threads": [
+    {
+      "id": "PRRT_kwDOGiE5WM6-doa3",
+      "path": "src/hono-base.ts",
+      "line": 218,
+      "start_line": 218,
+      "original_line": 218,
+      "side": "RIGHT",
+      "is_resolved": false,
+      "is_outdated": false,
+      "is_file": false,
+      "comments": [
+        {
+          "author": "yusukebe",
+          "body": "While a handler of the sub app is running, `c.errorHandler` is switched to the `onError` of the sub app. It is put back when the handler finishes.\n",
+          "created_at": "2026-12-02T06:39:05Z",
+          "url": "https://github.com/honojs/hono/pull/5693#discussion_r4765695824"
+        }
+      ]
+    }
+  ],
+  "threads_truncated": false,
+  "conversation": [
+    {
+      "kind": "comment",
+      "author": "github-actions",
+      "state": null,
+      "body": "## HTTP Performance Benchmark\n\n| Framework | Runtime | Average | Ping | Query | Body |\n| --- | --- | --- | --- | --- | --- |\n| hono (origin/main) | bun | 61,640.78 | 77,915.33 | 58,939.72 | 48,067.29 |\n| hono (current) | bun | 68,729.57 | 84,832.36 | 68,418.52 | 52,937.84 |\n| Change |  | +11.50% | +8.88% | +16.08% | +10.13% |",
+      "created_at": "2026-12-02T01:05:36Z",
+      "url": "https://github.com/honojs/hono/pull/5693#issuecomment-7331305168"
+    },
+    {
+      "kind": "comment",
+      "author": "github-actions",
+      "state": null,
+      "body": "## HTTP Performance Benchmark\n\n| Framework | Runtime | Average | Ping | Query | Body |\n| --- | --- | --- | --- | --- | --- |\n| hono (origin/main) | bun | 86,919.31 | 115,783.03 | 80,312.28 | 64,662.63 |\n| hono (current) | bun | 107,006.96 | 139,561.78 | 106,637.34 | 74,821.75 |\n| Change |  | +23.11% | +20.54% | +32.78% | +15.71% |",
+      "created_at": "2026-12-02T01:06:08Z",
+      "url": "https://github.com/honojs/hono/pull/5693#issuecomment-7331316109"
+    },
+    {
+      "kind": "comment",
+      "author": "github-actions",
+      "state": null,
+      "body": "## Bundle size check\n\n|                      | [main](https://github.com/honojs/hono/tree/main) ([19069e7](https://github.com/honojs/hono/commit/19069e711d0411a36595526234ad1c57a3f9b00d)) | [#5693](https://github.com/honojs/hono/pull/5693) ([16f3952](https://github.com/honojs/hono/commit/16f39525a1aa2f3f4f8a3d0355426bf12ee913f5)) |   +/-   |\n|----------------------|---------------------------------------------------------------------------------------------------------------------------------------------:|----------------------------------------------------------------------------------------------------------------------------------------------:|--------:|\n| **Bundle Size (B)**  |                                                                                                                                      20,365B |                                                                                                                                       18,451B | -1,914B |\n| **Bundle Size (KB)** |                                                                                                                                       19.89K |                                                                                                                                        18.02K |  -1.87K |\n\n\n## Compiler Diagnostics (tsc)\n\n|                    | [main](https://github.com/honojs/hono/tree/main) ([19069e7](https://github.com/honojs/hono/commit/19069e711d0411a36595526234ad1c57a3f9b00d)) | [#5693](https://github.com/honojs/hono/pull/5693) ([16f3952](https://github.com/honojs/hono/commit/16f39525a1aa2f3f4f8a3d0355426bf12ee913f5)) |   +/-   |\n|--------------------|---------------------------------------------------------------------------------------------------------------------------------------------:|----------------------------------------------------------------------------------------------------------------------------------------------:|--------:|\n| **Files**          |                                                                                                                                           83 |                                                                                                                                            83 |       0 |\n| **Lines**          |                                                                                                                                       59,470 |                                                                                                                                        59,373 |     -97 |\n| **Identifiers**    |                                                                                                                                       60,683 |                                                                                                                                        60,590 |     -93 |\n| **Symbols**        |                                                                                                                                      106,553 |                                                                                                                                       105,931 |    -622 |\n| **Types**          |                                                                                                                                      163,319 |                                                                                                                                       163,092 |    -227 |\n| **Instantiations** |                                                                                                                                      415,292 |                                                                                                                                       413,953 |  -1,339 |\n| **Memory used**    |\u2026",
+      "created_at": "2026-12-02T01:08:26Z",
+      "url": "https://github.com/honojs/hono/pull/5693#issuecomment-7331359742"
+    },
+    {
+      "kind": "comment",
+      "author": "github-actions",
+      "state": null,
+      "body": "## HTTP Performance Benchmark\n\n| Framework | Runtime | Average | Ping | Query | Body |\n| --- | --- | --- | --- | --- | --- |\n| hono (origin/main) | bun | 47,576.30 | 62,465.33 | 43,456.16 | 36,807.40 |\n| hono (current) | bun | 61,115.21 | 88,560.19 | 54,792.40 | 39,993.03 |\n| Change |  | +28.46% | +41.77% | +26.09% | +8.65% |",
+      "created_at": "2026-12-02T01:08:55Z",
+      "url": "https://github.com/honojs/hono/pull/5693#issuecomment-7331368764"
+    },
+    {
+      "kind": "comment",
+      "author": "codecov",
+      "state": null,
+      "body": "## [Codecov](https://app.codecov.io/gh/honojs/hono/pull/5693?dropdown=coverage&src=pr&el=h1&utm_medium=referral&utm_source=github&utm_content=comment&utm_campaign=pr+comments&utm_term=honojs) Report\n:x: Patch coverage is `91.66667%` with `4 lines` in your changes missing coverage. Please review.\n:warning: Please [upload](https://docs.codecov.com/docs/codecov-uploader) report for BASE (`v5@9283c15`). [Learn more](https://docs.codecov.io/docs/error-reference?utm_medium=referral&utm_source=github&utm_content=comment&utm_campaign=pr+comments&utm_term=honojs#section-missing-base-commit) about missing BASE report.\n\n| [Files with missing lines](https://app.codecov.io/gh/honojs/hono/pull/5693?dropdown=coverage&src=pr&el=tree&utm_medium=referral&utm_source=github&utm_content=comment&utm_campaign=pr+comments&utm_term=honojs) | Patch % | Lines |\n|---|---|---|\n| [src/hono-base.ts](https://app.codecov.io/gh/honojs/hono/pull/5693?src=pr&el=tree&filepath=src%2Fhono-base.ts&utm_medium=referral&utm_source=github&utm_content=comment&utm_campaign=pr+comments&utm_term=honojs#diff-c3JjL2hvbm8tYmFzZS50cw==) | 77.77% | [4 Missing :warning: ](https://app.codecov.io/gh/honojs/hono/pull/5693?src=pr&el=tree&utm_medium=referral&utm_source=github&utm_content=comment&utm_campaign=pr+comments&utm_term=honojs) |\n\n<details><summary>Additional details and impacted files</summary>\n\n\n\n```diff\n@@          Coverage Diff          @@\n##             v5    #5693   +/-   ##\n=====================================\n  Coverage      ?   80.12%           \n=====================================\n  Files         ?      133           \n  Lines         ?    10571           \n  Branches      ?     2298           \n=====================================\n  Hits          ?     8470           \n  Misses        ?     2101           \n  Partials      ?        0           \n```\n</details>\n\n[:umbrella: View full report in Codecov by Harness](https://app.codecov.io/gh/honojs/hono/pull/5693?dropdown=coverage&src=pr&el=continue&utm_medium=referral&utm_source=github&utm_content=comment&utm_campaign=pr+comments&utm_term=honojs).   \n:loudspeaker: Have feedback on the report? [Share it here](https://about.codecov.io/codecov-pr-comment-feedback/?utm_medium=referral&utm_source=github&utm_content=comment&utm_campaign=pr+comments&utm_term=honojs).\n<details><summary> :rocket: New features to boost your workflow: </summary>\n\n- :snowflake: [Test Analytics](https://docs.codecov.com/docs/test-analytics): Detect flaky tests, report on failures, and find test suite problems.\n- :package: [JS Bundle Analysis](https://docs.codecov.com/docs/javascript-bundle-analysis): Save yourself from yourself by tracking and limiting bundle sizes in JS merges.\n</details>",
+      "created_at": "2026-12-02T01:09:10Z",
+      "url": "https://github.com/honojs/hono/pull/5693#issuecomment-7331373595"
+    },
+    {
+      "kind": "comment",
+      "author": "yusukebe",
+      "state": null,
+      "body": "Hey @ashunar0\r\n\r\nThis PR will fix https://github.com/honojs/hono/issues/5689, part of the problems in https://github.com/honojs/hono/issues/5685#issuecomment-7279899687\r\n\r\n`composeHandlers()` composes handlers and middleware into one handler. And `defineHandler` uses it. So, the middleware does not stop even after `next()` if the handler throws an error.\r\n\r\nThis PR adds code to `hono-base.ts`, but it's a small change and doesn't introduce a breaking change.\r\n\r\nWhat do you think of this? If it's okay, can you review this?\r\n",
+      "created_at": "2026-12-02T01:19:36Z",
+      "url": "https://github.com/honojs/hono/pull/5693#issuecomment-7331569154"
+    },
+    {
+      "kind": "review",
+      "author": "ashunar0",
+      "state": "COMMENTED",
+      "body": "@yusukebe\n\nI read it. When the handler is registered with the app, the code after `await next()` runs on a throw, and the onError of a sub app is used.\n\nOne thing: when only middleware are composed and called without the app, the `next()` of the last one fails with `handlers[i] is not a function`, because the `next` passed from outside is not used.\n\n```ts\nconst both = composeHandlers(a, b)\napp.use((c, next) => both(c, next)) // \u2192 500\n```\n\nCalling `next` after the last part fixes it:\n\n```ts\nconst composed = async (c: Context, next?: Next): Promise<Response> => {\n  const dispatch = async (i: number): Promise<void> => {\n    if (i === handlers.length) {\n      return next?.()\n    }\n    // ...\n```\n\nFor a throw when it is called without the app, I wrote it in #5685.",
+      "created_at": "2026-12-02T03:14:21Z",
+      "url": "https://github.com/honojs/hono/pull/5693#pullrequestreview-6144184040"
+    },
+    {
+      "kind": "comment",
+      "author": "github-actions",
+      "state": null,
+      "body": "## Bundle size check\n\n|                      | [main](https://github.com/honojs/hono/tree/main) ([19069e7](https://github.com/honojs/hono/commit/19069e711d0411a36595526234ad1c57a3f9b00d)) | [#5693](https://github.com/honojs/hono/pull/5693) ([18a97d9](https://github.com/honojs/hono/commit/18a97d96b6fcbdc6700c303f485b26c35c1a5164)) |   +/-   |\n|----------------------|---------------------------------------------------------------------------------------------------------------------------------------------:|----------------------------------------------------------------------------------------------------------------------------------------------:|--------:|\n| **Bundle Size (B)**  |                                                                                                                                      20,365B |                                                                                                                                       18,621B | -1,744B |\n| **Bundle Size (KB)** |                                                                                                                                       19.89K |                                                                                                                                        18.18K |  -1.71K |\n\n\n## Compiler Diagnostics (tsc)\n\n|                    | [main](https://github.com/honojs/hono/tree/main) ([19069e7](https://github.com/honojs/hono/commit/19069e711d0411a36595526234ad1c57a3f9b00d)) | [#5693](https://github.com/honojs/hono/pull/5693) ([18a97d9](https://github.com/honojs/hono/commit/18a97d96b6fcbdc6700c303f485b26c35c1a5164)) |   +/-   |\n|--------------------|---------------------------------------------------------------------------------------------------------------------------------------------:|----------------------------------------------------------------------------------------------------------------------------------------------:|--------:|\n| **Files**          |                                                                                                                                           83 |                                                                                                                                            83 |       0 |\n| **Lines**          |                                                                                                                                       59,470 |                                                                                                                                        59,384 |     -86 |\n| **Identifiers**    |                                                                                                                                       60,683 |                                                                                                                                        60,597 |     -86 |\n| **Symbols**        |                                                                                                                                      106,553 |                                                                                                                                       106,237 |    -316 |\n| **Types**          |                                                                                                                                      163,319 |                                                                                                                                       163,102 |    -217 |\n| **Instantiations** |                                                                                                                                      415,292 |                                                                                                                                       413,993 |  -1,299 |\n| **Memory used**    |\u2026",
+      "created_at": "2026-12-02T06:15:11Z",
+      "url": "https://github.com/honojs/hono/pull/5693#issuecomment-7336803939"
+    },
+    {
+      "kind": "comment",
+      "author": "github-actions",
+      "state": null,
+      "body": "## HTTP Performance Benchmark\n\n| Framework | Runtime | Average | Ping | Query | Body |\n| --- | --- | --- | --- | --- | --- |\n| hono (origin/main) | bun | 102,887.84 | 125,819.89 | 98,292.07 | 84,551.56 |\n| hono (current) | bun | 121,740.63 | 150,186.03 | 120,238.25 | 94,797.61 |\n| Change |  | +18.32% | +19.37% | +22.33% | +12.12% |",
+      "created_at": "2026-12-02T06:16:05Z",
+      "url": "https://github.com/honojs/hono/pull/5693#issuecomment-7336821508"
+    },
+    {
+      "kind": "comment",
+      "author": "github-actions",
+      "state": null,
+      "body": "## Bundle size check\n\n|                      | [main](https://github.com/honojs/hono/tree/main) ([19069e7](https://github.com/honojs/hono/commit/19069e711d0411a36595526234ad1c57a3f9b00d)) | [#5693](https://github.com/honojs/hono/pull/5693) ([c63cebe](https://github.com/honojs/hono/commit/c63cebe15c7ef0d122c6151ff8f2f268ac0b87dc)) |   +/-   |\n|----------------------|---------------------------------------------------------------------------------------------------------------------------------------------:|----------------------------------------------------------------------------------------------------------------------------------------------:|--------:|\n| **Bundle Size (B)**  |                                                                                                                                      20,365B |                                                                                                                                       18,621B | -1,744B |\n| **Bundle Size (KB)** |                                                                                                                                       19.89K |                                                                                                                                        18.18K |  -1.71K |\n\n\n## Compiler Diagnostics (tsc)\n\n|                    | [main](https://github.com/honojs/hono/tree/main) ([19069e7](https://github.com/honojs/hono/commit/19069e711d0411a36595526234ad1c57a3f9b00d)) | [#5693](https://github.com/honojs/hono/pull/5693) ([c63cebe](https://github.com/honojs/hono/commit/c63cebe15c7ef0d122c6151ff8f2f268ac0b87dc)) |   +/-   |\n|--------------------|---------------------------------------------------------------------------------------------------------------------------------------------:|----------------------------------------------------------------------------------------------------------------------------------------------:|--------:|\n| **Files**          |                                                                                                                                           83 |                                                                                                                                            83 |       0 |\n| **Lines**          |                                                                                                                                       59,470 |                                                                                                                                        59,384 |     -86 |\n| **Identifiers**    |                                                                                                                                       60,683 |                                                                                                                                        60,597 |     -86 |\n| **Symbols**        |                                                                                                                                      106,553 |                                                                                                                                       106,237 |    -316 |\n| **Types**          |                                                                                                                                      163,319 |                                                                                                                                       163,102 |    -217 |\n| **Instantiations** |                                                                                                                                      415,292 |                                                                                                                                       413,993 |  -1,299 |\n| **Memory used**    |\u2026",
+      "created_at": "2026-12-02T06:17:36Z",
+      "url": "https://github.com/honojs/hono/pull/5693#issuecomment-7336850388"
+    },
+    {
+      "kind": "comment",
+      "author": "github-actions",
+      "state": null,
+      "body": "## HTTP Performance Benchmark\n\n| Framework | Runtime | Average | Ping | Query | Body |\n| --- | --- | --- | --- | --- | --- |\n| hono (origin/main) | bun | 35,537.80 | 48,786.95 | 31,433.97 | 26,392.47 |\n| hono (current) | bun | 41,665.00 | 58,085.11 | 39,832.27 | 27,077.62 |\n| Change |  | +17.24% | +19.06% | +26.72% | +2.60% |",
+      "created_at": "2026-12-02T06:18:23Z",
+      "url": "https://github.com/honojs/hono/pull/5693#issuecomment-7336865242"
+    },
+    {
+      "kind": "comment",
+      "author": "yusukebe",
+      "state": null,
+      "body": "@ashunar0 \r\n\r\nThank you! First, what you pointed out in your comment is a real bug. I fixed it using your code https://github.com/honojs/hono/pull/5693/changes/a7cab4f8f94e9e4f6b662df392ca2f9482241731\r\n\r\nAnd I added https://github.com/honojs/hono/pull/5693/commits/118de312ef10577a335c9d003a530f48ae3f2fb4 based on your branch.\r\n\r\n- A handler called without the app now uses the `onError` of the app, so the code after `await next()` runs.\r\n- It does not throw. The response from `onError` is in `c.res`, and the error is in `c.error`.\r\n- I also handled the sub app case. In `route()`, `c.errorHandler` is switched to the `onError` of the sub app while its handler runs.\r\n\r\nCould you try it in Void again?\r\n",
+      "created_at": "2026-12-02T06:40:10Z",
+      "url": "https://github.com/honojs/hono/pull/5693#issuecomment-7337272916"
+    },
+    {
+      "kind": "comment",
+      "author": "ashunar0",
+      "state": null,
+      "body": "@yusukebe\n\nThanks! I tried it in Void again, and everything works now. LGTM!",
+      "created_at": "2026-12-02T10:40:50Z",
+      "url": "https://github.com/honojs/hono/pull/5693#issuecomment-7342824539"
+    },
+    {
+      "kind": "comment",
+      "author": "ashunar0",
+      "state": null,
+      "body": "Oh, one small thing: when I merged this with #5686, the `validations` test on `app.routes` failed. #5686 wraps `run`, so `validations` doesn't end up on the last part anymore. Just a heads-up for when you merge them!",
+      "created_at": "2026-12-02T10:42:40Z",
+      "url": "https://github.com/honojs/hono/pull/5693#issuecomment-7342868814"
+    },
+    {
+      "kind": "comment",
+      "author": "yusukebe",
+      "state": null,
+      "body": "@ashunar0 Thank you very much for checking! You are right. I will fix it when I merge them.",
+      "created_at": "2026-12-03T10:52:06Z",
+      "url": "https://github.com/honojs/hono/pull/5693#issuecomment-7375884644"
+    },
+    {
+      "kind": "comment",
+      "author": "github-actions",
+      "state": null,
+      "body": "## Bundle size check\n\n|                      | [main](https://github.com/honojs/hono/tree/main) ([19069e7](https://github.com/honojs/hono/commit/19069e711d0411a36595526234ad1c57a3f9b00d)) | [#5693](https://github.com/honojs/hono/pull/5693) ([4d090a2](https://github.com/honojs/hono/commit/4d090a25bc49f21801e4382371b4f6bf66d3ff7b)) |   +/-   |\n|----------------------|---------------------------------------------------------------------------------------------------------------------------------------------:|----------------------------------------------------------------------------------------------------------------------------------------------:|--------:|\n| **Bundle Size (B)**  |                                                                                                                                      20,365B |                                                                                                                                       18,655B | -1,710B |\n| **Bundle Size (KB)** |                                                                                                                                       19.89K |                                                                                                                                        18.22K |  -1.67K |\n\n\n## Compiler Diagnostics (tsc)\n\n|                    | [main](https://github.com/honojs/hono/tree/main) ([19069e7](https://github.com/honojs/hono/commit/19069e711d0411a36595526234ad1c57a3f9b00d)) | [#5693](https://github.com/honojs/hono/pull/5693) ([4d090a2](https://github.com/honojs/hono/commit/4d090a25bc49f21801e4382371b4f6bf66d3ff7b)) |   +/-   |\n|--------------------|---------------------------------------------------------------------------------------------------------------------------------------------:|----------------------------------------------------------------------------------------------------------------------------------------------:|--------:|\n| **Files**          |                                                                                                                                           83 |                                                                                                                                            83 |       0 |\n| **Lines**          |                                                                                                                                       59,470 |                                                                                                                                        59,384 |     -86 |\n| **Identifiers**    |                                                                                                                                       60,683 |                                                                                                                                        60,597 |     -86 |\n| **Symbols**        |                                                                                                                                      106,553 |                                                                                                                                       106,237 |    -316 |\n| **Types**          |                                                                                                                                      163,319 |                                                                                                                                       163,102 |    -217 |\n| **Instantiations** |                                                                                                                                      415,292 |                                                                                                                                       413,993 |  -1,299 |\n| **Memory used**    |\u2026",
+      "created_at": "2026-12-03T11:18:36Z",
+      "url": "https://github.com/honojs/hono/pull/5693#issuecomment-7376512151"
+    },
+    {
+      "kind": "comment",
+      "author": "github-actions",
+      "state": null,
+      "body": "## HTTP Performance Benchmark\n\n| Framework | Runtime | Average | Ping | Query | Body |\n| --- | --- | --- | --- | --- | --- |\n| hono (origin/main) | bun | 58,357.97 | 72,316.11 | 55,462.89 | 47,294.92 |\n| hono (current) | bun | 66,845.11 | 83,589.32 | 66,149.18 | 50,796.83 |\n| Change |  | +14.54% | +15.59% | +19.27% | +7.40% |",
+      "created_at": "2026-12-03T11:19:19Z",
+      "url": "https://github.com/honojs/hono/pull/5693#issuecomment-7376531270"
+    }
+  ],
+  "owners": null
+}

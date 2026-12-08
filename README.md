@@ -5,9 +5,13 @@
 **A Claude Code skill that turns any GitHub pull request into a calm, step-by-step code review guide a human can actually follow.**
 
 [![Latest release](https://img.shields.io/github/v/release/t10ko/unmaze?color=4c8bf5)](https://github.com/t10ko/unmaze/releases)
+[![Live demo](https://img.shields.io/badge/live%20demo-click%20to%20try-2ea043)](https://t10ko.github.io/unmaze/)
 [![Claude Code plugin](https://img.shields.io/badge/Claude%20Code-plugin%20%26%20skill-D97757)](#install-in-30-seconds)
 [![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-3776AB)](#requirements)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+
+> **Try a live interactive guide right now — no install needed:**
+> **[Free shipping + E2E QA demo →](https://t10ko.github.io/unmaze/)** · [Real open-source PR (`honojs/hono#5693`) →](https://t10ko.github.io/unmaze/hono-pr-5693/) · [Backend webhook migration →](https://t10ko.github.io/unmaze/payments/)
 
 ![unmaze code review guide: chapters in a sidebar, the PR's approval, checks and comment status in the top bar, and the code shown step by step with short notes above the tricky lines](assets/unmaze-walkthrough.gif)
 
@@ -21,7 +25,7 @@ AI agents now write a 1,500-line pull request across 25 files in two minutes. No
 - **Proof it works:** `/unmaze:e2e` tests the PR like a senior QA would, clicking through your local app in your Chrome, and the guide's "Tested end to end" section shows each check in plain words, with a GIF of every browser step and red marks on the spot to look at. Screens the PR changes get a **Before vs after** page that plays the old and new version side by side.
 - **Who has to approve:** the top bar shows which code-owner teams still need to approve, and a "Who approves what" page maps every changed file to its owners from your CODEOWNERS.
 
-It does not replace your reviewers or leave bot comments on your PR. It helps a human understand the change fast enough to review it properly.
+It does not replace your reviewers or spam your PR with bot comments. A plain Python check (not the AI) proves 100% of changed lines made it into the guide, so a human can understand the change fast enough to review it properly.
 
 ---
 
@@ -73,34 +77,9 @@ Then, inside any repository in Claude Code:
 /unmaze:e2e                 # test the current branch end to end first; /unmaze then shows the results
 ```
 
-`/unmaze:e2e` reads how to start your app from your README and `AGENTS.md`/`CLAUDE.md`; an `unmaze-e2e.md` at the repo root (or in `.claude/`) can add test accounts and which data is safe to record.
+`/unmaze:e2e` reads how to start your app from your README and `AGENTS.md`/`CLAUDE.md`; an `unmaze-e2e.md` at the repo root (or in `.claude/`) can add test accounts and which data is safe to record. Reruns (`--rerun`) only re-test behaviors the new commits can change — see [CHANGELOG.md](CHANGELOG.md) for measured timings.
 
-### Faster reruns (0.18.0)
-
-`/unmaze:e2e --rerun` now pays only for what the new commits can change, and proves it the same way: the same plan, the same results file, a GIF for every browser step.
-
-- **By behavior, not just by file:** the QA planner says, for each saved check whose files changed, whether the new commits can change anything its steps do or show. A check it keeps carries over with that reason in the summary; anything it doesn't decide runs again.
-- **Preflight:** one command, before any runner starts, proves the app port is served from this worktree and the base version from another, runs the project's own readiness checks (seed loaded, test users exist, flags set) and lists the GIF every browser step owes.
-- **"Before" GIFs carry over** while the base commit and the scenario's steps stay the same.
-- **No step comes back without its GIF:** a runner checks its GIFs before it returns, frames come from short waits (a screenshot may add none), and calls it can predict go out together in one browser batch.
-- **API and job checks run in a background lane** while the browser checks run.
-
-Measured on a real pull request with 22 saved checks (2026-12-01):
-
-| What | Before | After |
-| --- | --- | --- |
-| One 10-step browser check with before/after, run again | 8.3 min, 304 browser actions (before GIFs recorded again, one step re-recorded) | 3.3 min, 42 browser actions ("before" carried over, no re-recording) |
-| Checks rerun after one small commit | 6 (by file) | 4 (the planner kept 2, each with a reason; about 1.5 min of planning) |
-| A rerun where most behaviors really changed | 14 | 13 (behavior rarely beats file matching there) |
-| API checks of a 104-minute rerun | 7.7 min in line with the browser checks | beside them (a 6.1-min check that pauses a shared service still waits its turn) |
-| Preflight | problems found mid-run | 0.5 s before any runner starts |
-
-Two ideas were tried and measured, and left out:
-
-- **Two browser runners at once:** Chrome keeps one GIF recording per tab group, and every subagent of a session shares that group, so a click in one tab landed in the other tab's recording. Browser checks stay one at a time.
-- **Replaying saved steps without reasoning:** the replay of the same 10-step check passed but took 4.6 min, against 3.3 min for a full run that batches its browser calls.
-
-You get a link to a shareable board on claude.ai, plus local `.html` and `.md` copies.
+You get a link to a shareable board on claude.ai, a ready-to-paste PR summary block for your reviewers, plus local `.html` and `.md` copies.
 
 ---
 
@@ -281,6 +260,15 @@ Yes — unmaze is MIT licensed. You need access to Claude Code to run it.
 ---
 
 ## Try the demo locally
+
+Want to click around first without running anything? Open the hosted guides directly: **[Free shipping + E2E QA](https://t10ko.github.io/unmaze/)**, **[Real open-source PR (`honojs/hono#5693`)](https://t10ko.github.io/unmaze/hono-pr-5693/)**, or **[Backend webhooks](https://t10ko.github.io/unmaze/payments/)**.
+
+Or build all three demo guides locally into `_site/`:
+
+```bash
+python3 tools/build-demo-site.py --out-dir _site
+open _site/index.html
+```
 
 ```bash
 python3 skills/unmaze/scripts/parse_diff.py \

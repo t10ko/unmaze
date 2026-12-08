@@ -145,3 +145,60 @@ def build_markdown_summary(
     lines.extend(["", "---", "", f"<sub>Made with [unmaze]({UNMAZE_HOMEPAGE}), {UNMAZE_PITCH}.</sub>"])
 
     return "\n".join(strip_concept_markup(line) for line in lines) + "\n"
+
+
+def build_pr_share_blurb(
+    manifest: dict[str, Any],
+    plan: dict[str, Any],
+    board_url: str,
+    e2e: dict[str, Any] | None = None,
+) -> str:
+    """Build a short, ready-to-paste GitHub PR description or comment linking to the guide."""
+    safe_url = safe_http_url(board_url) or board_url.strip()
+    ov = plan.get("overview") or {}
+    lead = str(ov.get("this_pr_part") or ov.get("whole_task") or ov.get("tldr") or "").strip()
+    hunk_map: dict[str, dict[str, Any]] = {h["id"]: h for h in manifest.get("hunks") or []}
+
+    lines: list[str] = [
+        "### Guided code review",
+        "",
+        f"**[Open the interactive review guide →]({safe_url})**",
+    ]
+    if lead:
+        lines.extend(["", lead])
+
+    steps = plan.get("steps") or []
+    if steps:
+        lines.extend(["", "**Reading order:**"])
+        for idx, st in enumerate(steps, start=1):
+            seen_files: list[str] = []
+            for sl in st.get("_slices") or []:
+                h = hunk_map.get(sl["hunk_id"])
+                if h and h["file_path"] not in seen_files:
+                    seen_files.append(h["file_path"])
+            if not seen_files:
+                for raw_id in st.get("hunk_ids") or []:
+                    hid = str(raw_id).split(":", 1)[0]
+                    h = hunk_map.get(hid)
+                    if h and h["file_path"] not in seen_files:
+                        seen_files.append(h["file_path"])
+            shown = seen_files[:2]
+            extra = len(seen_files) - len(shown)
+            files_txt = ", ".join(f"`{p}`" for p in shown)
+            if extra > 0:
+                files_txt += f" (+{extra} more)"
+            suffix = f" — {files_txt}" if files_txt else ""
+            lines.append(f"{idx}. **{st['title']}**{suffix}")
+
+    if e2e and e2e.get("counts"):
+        counts = e2e["counts"]
+        passed = counts.get("passed", 0)
+        total = counts.get("total", 0)
+        if total:
+            lines.extend(["", f"**Tested end to end:** {passed}/{total} checks passed (with browser GIFs in the guide)."])
+
+    lines.extend([
+        "",
+        f"<sub>Made with [unmaze]({UNMAZE_HOMEPAGE}) — interactive code review guides for Claude Code.</sub>",
+    ])
+    return "\n".join(strip_concept_markup(line) for line in lines) + "\n"

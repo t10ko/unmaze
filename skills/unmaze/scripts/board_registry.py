@@ -10,6 +10,7 @@ committed, survives across sessions, and is shared by every worktree of the same
 Commands:
     work-dir  --key <name>                     print (and create) a durable work dir for a review
     record    --work-dir <dir> --url <artifact> record a published board for its branch
+    share-blurb --work-dir <dir> --url <url>   print a ready-to-paste PR description snippet
     status                                     show the board for the current branch as JSON
     pause | resume                             turn automatic refresh nudges off / on for this branch
     hook                                       Claude Code hook entry point (reads hook JSON on stdin)
@@ -28,6 +29,7 @@ from typing import Any
 
 from unmaze.json_files import read_json
 from unmaze.git import current_branch, git_output, git_state_dir, pushed_sha, slugify
+from unmaze.markdown import build_pr_share_blurb
 
 # A shell word, including quoted parts with spaces: `"credential.helper=!f() { ...; }; f"`.
 _SHELL_WORD = r"""(?:[^\s"'\\]|\\.|"(?:[^"\\]|\\.)*"|'[^']*')+"""
@@ -146,6 +148,23 @@ def cmd_record(args: argparse.Namespace) -> int:
     }
     save_registry(state_dir, data)
     print(json.dumps({"branch": branch, **data["boards"][branch]}, indent=2))
+    return 0
+
+
+def cmd_share_blurb(args: argparse.Namespace) -> int:
+    work_dir = Path(args.work_dir).resolve()
+    manifest_path = work_dir / "diff-manifest.json"
+    plan_path = work_dir / "plan.json"
+    if not manifest_path.is_file() or not plan_path.is_file():
+        print(f"Error: expected diff-manifest.json and plan.json in `{work_dir}`.", file=sys.stderr)
+        return 1
+    manifest = read_json(manifest_path)
+    plan = read_json(plan_path)
+    e2e = None
+    if args.e2e_results:
+        from unmaze.e2e import results as e2e_results
+        e2e = e2e_results.prepare(e2e_results.load_results(Path(args.e2e_results)), {}, None)
+    print(build_pr_share_blurb(manifest, plan, args.url, e2e=e2e), end="")
     return 0
 
 
@@ -305,6 +324,11 @@ def main(argv: list[str] | None = None) -> int:
     p_rec.add_argument("--branch", help="Branch the board reviews (default: from the manifest, else current)")
     p_rec.add_argument("--head-sha", help="Commit the board was built from (default: from the manifest)")
 
+    p_blurb = sub.add_parser("share-blurb", parents=[common], help="Print a ready-to-paste PR description block")
+    p_blurb.add_argument("--work-dir", required=True)
+    p_blurb.add_argument("--url", required=True, help="The board's published URL")
+    p_blurb.add_argument("--e2e-results", help="Optional path to e2e results.json to include pass counts")
+
     sub.add_parser("status", parents=[common], help="Show the board recorded for the current branch")
     sub.add_parser("pause", parents=[common], help="Stop automatic refresh nudges for the current branch")
     sub.add_parser("resume", parents=[common], help="Turn automatic refresh nudges back on for the current branch")
@@ -315,6 +339,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_work_dir(args)
     if args.command == "record":
         return cmd_record(args)
+    if args.command == "share-blurb":
+        return cmd_share_blurb(args)
     if args.command == "status":
         return cmd_status(args)
     if args.command == "pause":

@@ -40,4 +40,8 @@ If `build_artifact.py` exits with code `2` (unclaimed/overlapping hunk lines, to
    ```
    The board is keyed by the PR's head branch. Tell the user in one line that the board now refreshes itself after each push, and that `board_registry.py pause` turns that off.
 3. **Local Fallback:** Include `$WORK_DIR/unmaze-review.html` (and `$WORK_DIR/unmaze-review.md`), opening locally only if `Artifact` is unavailable or `--open` was passed.
-4. **Low-Load Chat Summary:** Give a 1-sentence BLUF, a compact chapter/step table, top risks/gaps, and the Artifact link.
+4. **Ready-to-paste PR blurb & Low-Load Chat Summary:** Generate a copy-ready PR description snippet with:
+   ```bash
+   python3 "<SKILL_DIR>/scripts/board_registry.py" share-blurb --work-dir "$WORK_DIR" --url "<artifact-url>"
+   ```
+   (add `--e2e-results <path>` when end-to-end results were included). Give a 1-sentence BLUF, a compact chapter/step table, top risks/gaps, the Artifact link, and that fenced Markdown snippet so the author can paste it straight into their PR description or comment.

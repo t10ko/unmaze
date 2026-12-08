@@ -1,0 +1,267 @@
+{
+  "title": "honojs/hono #5693: Add `hono/handler` and `composeHandlers()`",
+  "no_visuals_justification": "Hono is a headless TypeScript HTTP framework and router library with no user-facing UI screens or Figma designs.",
+  "overview": {
+    "links": [
+      {
+        "kind": "ticket",
+        "label": "honojs/hono#5689",
+        "url": "https://github.com/honojs/hono/issues/5689"
+      }
+    ],
+    "whole_task": "We're adding a new [[hono-handler-entry|hono/handler entry point]] with [[compose-handlers|composeHandlers()]], so you can bundle middleware and a route handler into one value that still behaves identically to `app.get(path, ...handlers)`.",
+    "footprint": [
+      {
+        "path": "src/utils/constants.ts",
+        "label": "Handler parts symbol",
+        "change": "Adds the shared `HANDLER_PARTS` symbol used to mark composed handlers for unpacking.",
+        "entry_points": ["HANDLER_PARTS"]
+      },
+      {
+        "path": "src/context.ts",
+        "label": "Context",
+        "change": "Exposes an internal read-only `c.errorHandler` so standalone composed handlers can run the active app's error handler.",
+        "entry_points": ["c.errorHandler"]
+      },
+      {
+        "path": "src/hono-base.ts",
+        "label": "HonoBase router",
+        "change": "Unpacks composed handlers one by one during route registration and scopes `c.errorHandler` across sub-apps.",
+        "entry_points": ["#addRoute()", "route()"]
+      },
+      {
+        "path": "src/helper/handler",
+        "label": "hono/handler helper",
+        "change": "Implements `composeHandlers()`, moves `defineHandler()` onto it, extracts `defineMiddleware()`, and exports them together.",
+        "entry_points": ["composeHandlers()", "defineHandler()", "defineMiddleware()"]
+      },
+      {
+        "path": "src/helper/factory/index.ts",
+        "label": "hono/factory helper",
+        "change": "Stops re-exporting standalone `defineHandler()` and `defineMiddleware()` while keeping `createFactory()` and deprecated `createMiddleware()`.",
+        "entry_points": ["createFactory()"]
+      }
+    ],
+    "diagram": {
+      "nodes": [
+        { "id": "define", "label": "defineHandler()", "note": "validates & builds route handlers", "status": "changed" },
+        { "id": "compose", "label": "composeHandlers()", "note": "tags parts + standalone fallback", "status": "new" },
+        { "id": "hono", "label": "HonoBase", "note": "unpacks routes & scopes onError", "status": "changed" },
+        { "id": "ctx", "label": "Context", "note": "holds active c.errorHandler", "status": "changed" }
+      ],
+      "edges": [
+        { "from": "define", "to": "compose", "status": "new", "label": "bundles middleware + run()", "evidence": "src/helper/handler/define-handler.ts:444" },
+        { "from": "hono", "to": "compose", "status": "new", "label": "unpacks [HANDLER_PARTS] in #addRoute", "evidence": "src/hono-base.ts:303" },
+        { "from": "hono", "to": "ctx", "status": "new", "label": "passes & scopes errorHandler", "evidence": "src/hono-base.ts:222" },
+        { "from": "compose", "to": "ctx", "status": "new", "label": "reads c.errorHandler when called directly", "evidence": "src/helper/handler/compose-handlers.ts:78" }
+      ]
+    },
+    "ship_facts": {
+      "schema_migrations": "none",
+      "data_backfills": "none",
+      "config_and_secrets": "none",
+      "feature_flags": "none",
+      "dependencies": "none",
+      "api_contracts": "Breaking on `v5`: adds the `hono/handler` entry point and removes top-level `defineHandler` / `defineMiddleware` exports from `hono/factory` (keeping `createFactory()` methods intact).",
+      "deploy_order": "Normal npm and JSR package release."
+    },
+    "before_state": "Grouping middleware and a handler either forced you to spread `createHandlers()` into `app.get()`, or wrapped them in `defineHandler`'s private loop where throwing skipped code after `await next()`.",
+    "after_state": "Now `composeHandlers()` returns one value that `Hono` registers part by part, so middleware cleanup after `await next()` runs even when the handler throws—whether mounted on an app or called directly."
+  },
+  "concept_candidates_extracted": true,
+  "concept_sweep_completed": true,
+  "concepts": [
+    {
+      "id": "handler-parts",
+      "term": "HANDLER_PARTS symbol",
+      "origin": "introduced",
+      "aliases": ["HANDLER_PARTS"],
+      "file": "src/utils/constants.ts",
+      "what_it_is": "A global symbol (`Symbol.for('hono.handlerParts')`) attached to a composed function to hold its original middleware and handler list.",
+      "how_it_works": [
+        "**Cross-copy safe:** Using `Symbol.for()` ensures `#addRoute()` still recognizes it even if a project accidentally loads two copies of `hono`.",
+        "**Transparent to callers:** Outside `HonoBase`, the composed value is still just a regular callable function."
+      ],
+      "pr_impact": "New in this PR so `HonoBase.#addRoute()` can flatten a single composed value into individual route handlers.",
+      "related_steps": ["step-1", "step-2"]
+    },
+    {
+      "id": "context-error-handler",
+      "term": "c.errorHandler",
+      "origin": "introduced",
+      "aliases": ["errorHandler"],
+      "file": "src/context.ts",
+      "what_it_is": "An internal read-only field on `Context` pointing to the `onError` handler of whichever app (or sub-app) owns the current route.",
+      "how_it_works": [
+        "**Root setup:** `HonoBase` passes `this.errorHandler` when creating the `Context` for a request.",
+        "**Sub-app scoping:** When a mounted sub-app has its own `onError`, `HonoBase` temporarily swaps `c.errorHandler` and restores the outer one in `finally`."
+      ],
+      "pr_impact": "New in this PR so composed handlers called directly without an app still catch throws with the right `onError`.",
+      "related_steps": ["step-1", "step-2"]
+    },
+    {
+      "id": "compose-handlers",
+      "term": "composeHandlers()",
+      "origin": "introduced",
+      "aliases": ["composeHandlers"],
+      "file": "src/helper/handler/compose-handlers.ts",
+      "what_it_is": "Bundles middleware and an optional final handler into a single typed value you can pass straight to `app.get()` without spreading.",
+      "how_it_works": [
+        "**Mounted on an app:** `HonoBase` unpacks its `HANDLER_PARTS` and registers each function individually.",
+        "**Called directly:** Runs its own `dispatch` loop, catching throws with `c.errorHandler` so middleware after `await next()` still executes."
+      ],
+      "pr_impact": "The core new API introduced by this PR and now reused inside `defineHandler()`.",
+      "related_steps": ["step-2", "step-3", "step-4"]
+    },
+    {
+      "id": "hono-handler-entry",
+      "term": "hono/handler entry point",
+      "origin": "introduced",
+      "aliases": ["hono/handler"],
+      "file": "src/helper/handler/index.ts",
+      "what_it_is": "The new package subpath that exports `composeHandlers()`, `defineHandler()`, and `defineMiddleware()` together.",
+      "how_it_works": [
+        "**Cleaner split:** Standalone handler helpers live in `hono/handler`, while `hono/factory` focuses on `createFactory()`."
+      ],
+      "pr_impact": "Added to `package.json`, `jsr.json`, and `src/helper/handler/index.ts`; standalone exports are removed from `hono/factory`.",
+      "related_steps": ["step-4"]
+    }
+  ],
+  "chapters": [
+    {
+      "id": "ch-core",
+      "title": "Plumbing & composeHandlers",
+      "step_ids": ["step-1", "step-2"]
+    },
+    {
+      "id": "ch-surface",
+      "title": "defineHandler & hono/handler",
+      "step_ids": ["step-3", "step-4"]
+    }
+  ],
+  "steps": [
+    {
+      "id": "step-1",
+      "layer": "core",
+      "title": "Unpack handler parts and scope `c.errorHandler`",
+      "explanation": "Before we can build [[compose-handlers|composeHandlers()]], `Hono` needs two tiny hooks: a [[handler-parts|shared symbol]] so `#addRoute()` can flatten composed handlers, and [[context-error-handler|c.errorHandler]] on `Context` so standalone calls use the innermost sub-app's `onError`.",
+      "points": [
+        {
+          "anchor": "Global symbol tag",
+          "text": "`HANDLER_PARTS` uses `Symbol.for()` so nested or duplicate copies of `hono` still agree on the same tag."
+        },
+        {
+          "anchor": "Recursive route unpacking",
+          "text": "When `#addRoute()` sees `handler[HANDLER_PARTS]`, it registers each piece in order—making `app.get('/', composed)` identical to `app.get('/', m1, m2, fn)`."
+        },
+        {
+          "anchor": "Scoped error handler",
+          "text": "Sub-apps with a custom `onError` swap `c.errorHandler` inside a `try/finally` so leaving the sub-app restores the outer app's handler."
+        }
+      ],
+      "diff_highlights": [
+        {
+          "hunk_id": "H025",
+          "lines": "10",
+          "title": "Why `Symbol.for()` instead of `Symbol()`",
+          "explanation": "If a monorepo or plugin loads two copies of `hono`, a shared registry key keeps route unpacking working across both."
+        },
+        {
+          "hunk_id": "H022",
+          "lines": "221-227",
+          "title": "Restore outer `errorHandler` in `finally`",
+          "explanation": "After a sub-app finishes, restoring `outer` prevents an outer middleware that throws later from accidentally running the inner sub-app's `onError`."
+        },
+        {
+          "hunk_id": "H023",
+          "lines": "303-307",
+          "title": "Flatten composed handlers recursively",
+          "explanation": "Calling `this.#addRoute()` for each part means nested `composeHandlers()` calls flatten automatically too."
+        }
+      ],
+      "hunk_ids": ["H025", "H003", "H004", "H005", "H006", "H021", "H022", "H023", "H024"]
+    },
+    {
+      "id": "step-2",
+      "layer": "core",
+      "title": "Build `composeHandlers()` and prove every edge case",
+      "explanation": "Here's [[compose-handlers|composeHandlers()]] itself: it merges TypeScript `Env` and validator `Input` types across every middleware, tags the function with [[handler-parts|HANDLER_PARTS]], and includes a fallback runner for when someone calls it directly outside `app.get()`.",
+      "table": {
+        "headers": ["How you call it", "What runs", "What happens on throw"],
+        "rows": [
+          ["Single handler", "Returns the handler untouched", "Normal Hono flow"],
+          ["Mounted on `app.get()`", "`#addRoute()` registers each piece individually", "App catches it, middleware after `await next()` runs"],
+          ["Called directly `(c, next) => composed(c, next)`", "Internal `dispatch(0)` loop + `next?.()` at the end", "Catches via `c.errorHandler` (or rethrows if none)"]
+        ]
+      },
+      "diff_highlights": [
+        {
+          "hunk_id": "H010",
+          "lines": "71-73",
+          "title": "Forward `next?.()` for middleware-only stacks",
+          "explanation": "When you compose only middleware and call it directly, handing off to the outer `next` lets downstream route handlers still run."
+        },
+        {
+          "hunk_id": "H010",
+          "lines": "77-83",
+          "title": "Mirror Hono's `onError` handling",
+          "explanation": "Converting the error and storing its response on `c.res` lets code after `await next()` inspect the 500 status and add headers."
+        },
+        {
+          "hunk_id": "H010",
+          "lines": "91",
+          "title": "Attach parts for `HonoBase`",
+          "explanation": "The app reads `HANDLER_PARTS` at registration time and skips the fallback `composed` wrapper completely."
+        }
+      ],
+      "hunk_ids": ["H010", "H009"]
+    },
+    {
+      "id": "step-3",
+      "layer": "core",
+      "title": "Move `defineHandler()` onto `composeHandlers()` and split `defineMiddleware()`",
+      "explanation": "`defineHandler()` deletes its old hand-rolled `compose()` loop and delegates straight to [[compose-handlers|composeHandlers()]]. That fixes the bug where throwing in a handler or failing validation skipped middleware code after `await next()`.",
+      "callouts": [
+        {
+          "kind": "decision",
+          "text": "`validations` metadata is attached to both the outer composed handler and the inner final function so tools like OpenAPI generators can still read it from `app.routes` after unpacking."
+        }
+      ],
+      "diff_highlights": [
+        {
+          "hunk_id": "H017",
+          "lines": "443-449",
+          "title": "Keep `.validations` on both layers",
+          "explanation": "When mounted on an app, `#addRoute()` registers the inner function; when inspected directly (like `respondWith()`), callers read the outer wrapper."
+        }
+      ],
+      "hunk_ids": ["H013", "H014", "H015", "H016", "H017", "H018", "H011", "H012"]
+    },
+    {
+      "id": "step-4",
+      "layer": "wiring",
+      "title": "Export `hono/handler` and trim `hono/factory`",
+      "explanation": "Finally, we wire up the [[hono-handler-entry|hono/handler entry point]] and remove the standalone `defineHandler` and `defineMiddleware` exports from `hono/factory` (leaving `createFactory()` and the deprecated `createMiddleware` alias intact).",
+      "points": [
+        {
+          "anchor": "New barrel export",
+          "text": "`src/helper/handler/index.ts` exposes `defineHandler`, `defineMiddleware`, `composeHandlers`, and the schema/validation types."
+        },
+        {
+          "anchor": "Factory stays focused",
+          "text": "`src/helper/factory/index.ts` imports those helpers internally for `Factory` methods and points the deprecation notice to `hono/handler`."
+        }
+      ],
+      "hunk_ids": ["H020", "H019", "H007", "H008"]
+    }
+  ],
+  "mechanical": {
+    "groups": [
+      {
+        "title": "Package export map entries",
+        "reason": "Registers the `./handler` subpath in `package.json` and `jsr.json`.",
+        "hunk_ids": ["H001", "H002"]
+      }
+    ]
+  }
+}

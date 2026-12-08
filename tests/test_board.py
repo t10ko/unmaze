@@ -371,7 +371,9 @@ class BoardTests(ReviewFixture):
         self.assertRegex(
             html_out,
             r'(?s)<footer class="foot-hint">.*<p class="foot-credit">Made with <a href="'
-            + re.escape(home) + r'" target="_blank" rel="noopener noreferrer">unmaze</a>, .*</p>\s*</footer>',
+            + re.escape(home) + r'" target="_blank" rel="noopener noreferrer">unmaze</a>, .*'
+            + r'<a href="' + re.escape(home + "#install-in-30-seconds")
+            + r'" target="_blank" rel="noopener noreferrer">Install for Claude Code →</a></p>\s*</footer>',
         )
 
         activity = json.loads((REPO_ROOT / "examples" / "sample-activity.json").read_text(encoding="utf-8"))
@@ -381,3 +383,18 @@ class BoardTests(ReviewFixture):
             tail = md.rstrip("\n").split("\n")[-4:]
             self.assertEqual(tail[:3], ["", "---", ""], "a blank line keeps the divider from turning text into a heading")
             self.assertTrue(tail[3].startswith(f"<sub>Made with [unmaze]({home}), "), tail[3])
+
+        from unmaze.markdown import build_pr_share_blurb
+        blurb = build_pr_share_blurb(
+            manifest,
+            validated,
+            "https://claude.ai/code/artifact/demo-123",
+            e2e={"counts": {"passed": 5, "total": 5}},
+        )
+        self.assertIn("### Guided code review", blurb)
+        self.assertIn("[Open the interactive review guide →](https://claude.ai/code/artifact/demo-123)", blurb)
+        self.assertIn("**Reading order:**", blurb)
+        self.assertIn("1. **", blurb)
+        self.assertIn("5/5 checks passed", blurb)
+        self.assertIn(f"Made with [unmaze]({home})", blurb)
+        self.assertNotIn("[[", blurb)
