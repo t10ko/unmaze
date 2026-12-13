@@ -2853,6 +2853,7 @@ a.hl-note-lines:hover { text-decoration: underline; }
   .unmaze-copy-btn, .unmaze-copy-tip { transition: opacity 120ms linear; }
 }
 </style>
+  <script defer src="https://cloud.umami.is/script.js" data-website-id="8f325fa6-f8b8-49e1-b546-81314fc410a2"></script>
 </head>
 <body>
   <nav class="unmaze-demo-bar" aria-label="unmaze live demos">
@@ -5981,9 +5982,36 @@ watchSnapshotDoc();
   (() => {
     const timers = new WeakMap();
     const sentOnce = new Set();
+    const pendingUmami = [];
     let lastMessage = "";
+    const pageParams = new URLSearchParams(window.location.search);
+    const refTag = (pageParams.get("ref") || "").trim();
 
-    function track(path, title) {
+    function sendUmami(name, data) {
+      if (window.umami && typeof window.umami.track === "function") {
+        try {
+          if (data) window.umami.track(name, data);
+          else window.umami.track(name);
+        } catch (_) {}
+      } else {
+        pendingUmami.push([name, data]);
+      }
+    }
+
+    window.addEventListener("load", () => {
+      if (!(window.umami && typeof window.umami.track === "function")) return;
+      while (pendingUmami.length) {
+        const [name, data] = pendingUmami.shift();
+        try {
+          if (data) window.umami.track(name, data);
+          else window.umami.track(name);
+        } catch (_) {}
+      }
+    });
+
+    function track(path, title, extra) {
+      const payload = refTag ? Object.assign({ ref: refTag }, extra || {}) : (extra || null);
+      sendUmami(path, payload);
       if (window.goatcounter && typeof window.goatcounter.count === "function") {
         try {
           window.goatcounter.count({ path, title: title || path, event: true });
@@ -5993,10 +6021,14 @@ watchSnapshotDoc();
       }
     }
 
-    function trackOnce(key, path, title) {
+    function trackOnce(key, path, title, extra) {
       if (sentOnce.has(key)) return;
       sentOnce.add(key);
-      track(path, title);
+      track(path, title, extra);
+    }
+
+    if (refTag) {
+      trackOnce("ref-landing", "demo/referral", "Referral landing", { ref: refTag });
     }
 
     function legacyCopy(text) {
