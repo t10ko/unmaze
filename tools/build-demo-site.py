@@ -25,6 +25,7 @@ ASSETS_DIR = REPO_ROOT / "assets"
 HOMEPAGE_REPO = "https://github.com/t10ko/unmaze"
 FEEDBACK_URL = f"{HOMEPAGE_REPO}/issues/new?template=real-pr-feedback.yml"
 SITE_ORIGIN = "https://t10ko.github.io/unmaze"
+DEFAULT_UMAMI_WEBSITE_ID = "8f325fa6-f8b8-49e1-b546-81314fc410a2"
 
 DEMOS = [
     {
@@ -353,9 +354,36 @@ DEMO_INTERACTION_JS = """
   (() => {
     const timers = new WeakMap();
     const sentOnce = new Set();
+    const pendingUmami = [];
     let lastMessage = "";
+    const pageParams = new URLSearchParams(window.location.search);
+    const refTag = (pageParams.get("ref") || "").trim();
 
-    function track(path, title) {
+    function sendUmami(name, data) {
+      if (window.umami && typeof window.umami.track === "function") {
+        try {
+          if (data) window.umami.track(name, data);
+          else window.umami.track(name);
+        } catch (_) {}
+      } else {
+        pendingUmami.push([name, data]);
+      }
+    }
+
+    window.addEventListener("load", () => {
+      if (!(window.umami && typeof window.umami.track === "function")) return;
+      while (pendingUmami.length) {
+        const [name, data] = pendingUmami.shift();
+        try {
+          if (data) window.umami.track(name, data);
+          else window.umami.track(name);
+        } catch (_) {}
+      }
+    });
+
+    function track(path, title, extra) {
+      const payload = refTag ? Object.assign({ ref: refTag }, extra || {}) : (extra || null);
+      sendUmami(path, payload);
       if (window.goatcounter && typeof window.goatcounter.count === "function") {
         try {
           window.goatcounter.count({ path, title: title || path, event: true });
@@ -365,10 +393,14 @@ DEMO_INTERACTION_JS = """
       }
     }
 
-    function trackOnce(key, path, title) {
+    function trackOnce(key, path, title, extra) {
       if (sentOnce.has(key)) return;
       sentOnce.add(key);
-      track(path, title);
+      track(path, title, extra);
+    }
+
+    if (refTag) {
+      trackOnce("ref-landing", "demo/referral", "Referral landing", { ref: refTag });
     }
 
     function legacyCopy(text) {
@@ -518,8 +550,17 @@ def run_py(script: str, args: list[str]) -> None:
         raise RuntimeError(f"{script} failed ({res.returncode}):\n{res.stdout}\n{res.stderr}")
 
 
-def build_analytics_tags(goatcounter: str | None, cf_beacon: str | None) -> str:
+def build_analytics_tags(
+    umami_id: str | None,
+    goatcounter: str | None,
+    cf_beacon: str | None,
+) -> str:
     tags: list[str] = []
+    if umami_id and umami_id.strip():
+        safe_id = html_lib.escape(umami_id.strip(), quote=True)
+        tags.append(
+            f'  <script defer src="https://cloud.umami.is/script.js" data-website-id="{safe_id}"></script>\n'
+        )
     if goatcounter:
         endpoint = goatcounter.strip()
         if endpoint and not endpoint.startswith("http"):
@@ -543,11 +584,12 @@ def decorate_demo_html(
     active_id: str,
     prefix: str,
     *,
+    umami_id: str | None = None,
     goatcounter: str | None = None,
     cf_beacon: str | None = None,
 ) -> str:
     active = next(d for d in DEMOS if d["id"] == active_id)
-    analytics_tags = build_analytics_tags(goatcounter, cf_beacon)
+    analytics_tags = build_analytics_tags(umami_id, goatcounter, cf_beacon)
     og_meta = (
         f'  <meta name="description" content="{active["og_desc"]}">\n'
         f'  <meta property="og:type" content="website">\n'
@@ -595,6 +637,7 @@ def decorate_demo_html(
 def build_site(
     out_dir: Path,
     *,
+    umami_id: str | None = None,
     goatcounter: str | None = None,
     cf_beacon: str | None = None,
 ) -> None:
@@ -642,6 +685,7 @@ def build_site(
                 fs_raw.read_text(encoding="utf-8"),
                 "free-shipping",
                 "./",
+                umami_id=umami_id,
                 goatcounter=goatcounter,
                 cf_beacon=cf_beacon,
             ),
@@ -667,6 +711,7 @@ def build_site(
                 hono_raw.read_text(encoding="utf-8"),
                 "hono-pr-5693",
                 "../",
+                umami_id=umami_id,
                 goatcounter=goatcounter,
                 cf_beacon=cf_beacon,
             ),
@@ -703,6 +748,7 @@ def build_site(
                 pay_raw.read_text(encoding="utf-8"),
                 "payments",
                 "../",
+                umami_id=umami_id,
                 goatcounter=goatcounter,
                 cf_beacon=cf_beacon,
             ),
@@ -713,6 +759,16 @@ def build_site(
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Build the static GitHub Pages live demo site.")
     parser.add_argument("--out-dir", default="_site", help="Directory to write the static site into")
+    parser.add_argument(
+        "--umami",
+        default=os.environ.get("UNMAZE_UMAMI_ID", DEFAULT_UMAMI_WEBSITE_ID),
+        help="Umami Cloud website ID (public demo site only)",
+    )
+    parser.add_argument(
+        "--no-analytics",
+        action="store_true",
+        help="Omit all analytics tags (useful for offline local previews)",
+    )
     parser.add_argument(
         "--goatcounter",
         default=os.environ.get("UNMAZE_GOATCOUNTER", ""),
@@ -725,7 +781,10 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
     out_dir = Path(args.out_dir).resolve()
-    build_site(out_dir, goatcounter=args.goatcounter or None, cf_beacon=args.cf_beacon or None)
+    umami_id = None if args.no_analytics else (args.umami or None)
+    goatcounter = None if args.no_analytics else (args.goatcounter or None)
+    cf_beacon = None if args.no_analytics else (args.cf_beacon or None)
+    build_site(out_dir, umami_id=umami_id, goatcounter=goatcounter, cf_beacon=cf_beacon)
     print(f"✓ Live demo site written to: {out_dir}")
     return 0
 
