@@ -10,7 +10,8 @@ const scopeSelectAll = document.getElementById("scope-select-all");
 const surfaceCbs = Array.from(document.querySelectorAll(".scope-surface-cb"));
 const areaCbs = Array.from(document.querySelectorAll(".scope-area-cb"));
 
-function applyScopeFilter() {
+function applyScopeFilter(options = {}) {
+  const { fromUrl = false } = options;
   const checkedAreas = new Set(
     areaCbs.filter((cb) => cb.checked).map((cb) => cb.getAttribute("data-area-id"))
   );
@@ -122,6 +123,19 @@ function applyScopeFilter() {
     }
   });
 
+  document.querySelectorAll("[data-overview-step]").forEach((btn) => {
+    const pIdx = Number(btn.getAttribute("data-overview-step"));
+    const en = Boolean(panelEnabled[pIdx]);
+    btn.classList.toggle("is-filter-disabled", !en);
+    if (!en) btn.setAttribute("aria-disabled", "true");
+    else btn.removeAttribute("aria-disabled");
+  });
+
+  document.querySelectorAll("[data-overview-step-row]").forEach((row) => {
+    const pIdx = Number(row.getAttribute("data-overview-step-row"));
+    row.classList.toggle("is-filter-disabled", !panelEnabled[pIdx]);
+  });
+
   // Update Top-Bar Filter Trigger Pill & Reset Button
   let enabledMainSteps = 0;
   for (let i = 1; i <= TOTAL_MAIN_STEPS; i += 1) {
@@ -153,13 +167,14 @@ function applyScopeFilter() {
   updateNavButtons(isFiltered);
 
   // If current active step was just filtered out, advance to nearest enabled step (or Overview)
-  if (activeIndex > 0 && !panelEnabled[activeIndex]) {
+  if (!fromUrl && activeIndex > 0 && !panelEnabled[activeIndex]) {
     forcedOutsideIndex = -1;
     const nextValid = findAdjacentEnabled(activeIndex, 1);
     const prevValid = findAdjacentEnabled(activeIndex, -1);
-    activatePanel(nextValid !== -1 ? nextValid : (prevValid !== -1 ? prevValid : 0), false);
+    activatePanel(nextValid !== -1 ? nextValid : (prevValid !== -1 ? prevValid : 0), false, false, { push: false });
   } else {
     syncPanelVisibility();
+    if (!fromUrl && typeof syncUrlState === "function") syncUrlState(false);
   }
 }
 
@@ -204,7 +219,7 @@ surfaceCbs.forEach((scb) => {
 });
 
 areaCbs.forEach((acb) => {
-  acb.addEventListener("change", applyScopeFilter);
+  acb.addEventListener("change", () => applyScopeFilter());
 });
 
 function resetAllFilters() {

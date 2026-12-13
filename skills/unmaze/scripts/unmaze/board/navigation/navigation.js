@@ -35,9 +35,10 @@ function syncPanelVisibility() {
   });
 }
 
-function activatePanel(index, scroll = true, allowOutside = false) {
+function activatePanel(index, scroll = true, allowOutside = false, options = {}) {
   if (index < 0 || index >= panels.length) return;
   if (!panelEnabled[index] && !allowOutside) return;
+  const { fromUrl = false, push = true } = options;
   forcedOutsideIndex = (!panelEnabled[index] && allowOutside) ? index : -1;
   activeIndex = index;
   const activePanel = panels[index];
@@ -55,17 +56,24 @@ function activatePanel(index, scroll = true, allowOutside = false) {
     const tabChapter = tab.getAttribute("data-chapter-id");
     const tabPanelIdx = Number(tab.getAttribute("data-panel-index"));
     const isCurrent = tabChapter ? tabChapter === activeChapterId : tabPanelIdx === index;
+    const isDone = !isCurrent && !tab.classList.contains("arc-tab-muted") && tabPanelIdx < index;
     tab.classList.toggle("is-active", isCurrent);
+    tab.classList.toggle("is-done", isDone);
     if (tabPanelIdx === index && !tabChapter) tab.setAttribute("aria-current", "step");
     else tab.removeAttribute("aria-current");
   });
 
   subTabs.forEach((sub) => {
-    const isCur = Number(sub.getAttribute("data-panel-index")) === index;
+    const subIdx = Number(sub.getAttribute("data-panel-index"));
+    const isCur = subIdx === index;
     sub.classList.toggle("is-active", isCur);
+    sub.classList.toggle("is-done", !isCur && subIdx < index);
     if (isCur) sub.setAttribute("aria-current", "step");
     else sub.removeAttribute("aria-current");
   });
+
+  if (typeof updateDocumentTitle === "function") updateDocumentTitle(index);
+  if (!fromUrl && typeof syncUrlState === "function") syncUrlState(push);
 
   if (scroll) {
     if (guidedMode) window.scrollTo({ top: 0, behavior: "smooth" });
@@ -134,9 +142,9 @@ function updateNavButtons(isFiltered) {
   });
 }
 
-function setGuidedMode(enabled) {
+function setGuidedMode(enabled, options = {}) {
   guidedMode = enabled;
-  activatePanel(activeIndex, false, forcedOutsideIndex === activeIndex);
+  activatePanel(activeIndex, false, forcedOutsideIndex === activeIndex, options);
 }
 
 railToggle.addEventListener("click", () => {
@@ -170,11 +178,10 @@ document.addEventListener("click", (event) => {
   }
   const stepBtn = event.target.closest("[data-goto-step]");
   if (stepBtn) {
-    const fromModal = Boolean(conceptDialog && conceptDialog.open && conceptDialog.contains(stepBtn));
     if (conceptDialog && conceptDialog.open) conceptDialog.close();
     const targetId = stepBtn.getAttribute("data-goto-step");
     const idx = panels.findIndex((p) => p.getAttribute("data-step-id") === targetId);
-    if (idx !== -1) activatePanel(idx, true, fromModal);
+    if (idx !== -1) activatePanel(idx, true, true);
     return;
   }
 });

@@ -1,8 +1,8 @@
-# unmaze — AI code review guides for big pull requests
+# <img src="assets/logo.svg" alt="" width="30" height="30" align="absmiddle" /> unmaze — Human code review guides for AI-written pull requests
 
-### Bringing human code review back to life in the AI era.
+### Keeping humans in control of code nobody typed line by line.
 
-**A Claude Code skill that turns any GitHub pull request into a calm, step-by-step code review guide a human can actually follow.**
+**A Claude Code skill that turns any medium or large pull request into a calm, step-by-step review guide a human can actually follow.**
 
 [![Latest release](https://img.shields.io/github/v/release/t10ko/unmaze?color=4c8bf5)](https://github.com/t10ko/unmaze/releases)
 [![Live demo](https://img.shields.io/badge/live%20demo-click%20to%20try-2ea043)](https://t10ko.github.io/unmaze/)
@@ -15,9 +15,15 @@
 
 ![unmaze code review guide: chapters in a sidebar, the PR's approval, checks and comment status in the top bar, and the code shown step by step with short notes above the tricky lines](assets/unmaze-walkthrough.gif)
 
-AI agents now write a 1,500-line pull request across 25 files in two minutes. Nobody on the team typed that code, and GitHub shows it to reviewers in alphabetical order. So code review quietly turns into either an hour of tab-juggling or a blind **"LGTM"**.
+When an AI agent writes a medium or large change in two minutes—whether 300 lines or 1,500—nobody on the team typed those lines by hand. Subtle bugs hide in details the author only skimmed, and GitHub still shows the diff in alphabetical file order. So code review quietly turns into either an hour of tab-juggling or a blind **"LGTM"**.
 
-`unmaze` is a free, open-source [Claude Code](https://claude.com/claude-code) plugin. Run `/unmaze` on a PR and Claude reads the whole diff, works out the order it was built in, and publishes an interactive review guide you can share with your team:
+Recent 2026 research shows how steep that cost has become:
+
+- **17% lower comprehension and debugging** when developers code with AI—*except* when they actively unpack what was generated afterward ([Anthropic, Jan 2026](https://arxiv.org/abs/2601.20245)).
+- **5.3× longer wait for review** and **32.7% acceptance** versus 84.5% for human-written code across 8.1M pull requests (LinearB, 2026 Benchmarks).
+- **28.1% of real bugs still missed** by even the top AI code review bot across 1,800 pull requests (Microsoft Research & Carnegie Mellon, CRBugBench 2026).
+
+`unmaze` is a free, open-source [Claude Code](https://claude.com/claude-code) plugin built to close that comprehension gap. Run `/unmaze` on a branch or PR and Claude reads the whole diff, works out the order it was built in, and publishes an interactive review guide you can use yourself or share with your team:
 
 - **The story first:** what the whole task is, what *this* PR does, which services it touches and what has to happen at deploy time.
 - **Then the code, in the order it makes sense:** data shapes before logic, logic before wiring, tests next to the code they prove.
@@ -31,13 +37,25 @@ It does not replace your reviewers or spam your PR with bot comments. A plain Py
 
 ## Contents
 
+- [Three ways teams use unmaze](#three-ways-teams-use-unmaze)
 - [Install in 30 seconds](#install-in-30-seconds)
 - [Set it up for your whole team](#set-it-up-for-your-whole-team)
-- [Why reviewing AI-generated pull requests is hard](#why-reviewing-ai-generated-pull-requests-is-hard)
+- [Why reviewing AI-written pull requests is hard](#why-reviewing-ai-written-pull-requests-is-hard)
 - [Everything unmaze does, one feature at a time](#everything-unmaze-does-one-feature-at-a-time)
 - [How it works](#how-it-works)
 - [FAQ](#faq)
+- [Tried it on a real PR?](#tried-it-on-a-real-pr)
 - [Try the demo locally](#try-the-demo-locally)
+
+---
+
+## Three ways teams use unmaze
+
+| Role | When you run it | What you get |
+| :--- | :--- | :--- |
+| **Author (self-review)** | `/unmaze --staged` or `/unmaze` before opening the PR | Catch subtle AI bugs, click any unfamiliar repo term to verify assumptions, and attach a guide teammates actually review fast. |
+| **Reviewer** | `/unmaze <pr-url>` when an opaque PR hits your queue | Read in build order with ship facts upfront, inline notes on tricky blocks, and a Python proof that 100% of changed lines are shown. |
+| **Hands-on team lead** | One-time `.claude/settings.json` commit for the repo | Stop rubber-stamping across medium and large PRs without slowing shipping, with code-owner maps and visual proof built in. |
 
 ---
 
@@ -85,6 +103,8 @@ You get a link to a shareable board on claude.ai, a ready-to-paste PR summary bl
 
 ## Set it up for your whole team
 
+For hands-on team leads trying to keep developers in control of AI-written code: adding `unmaze` once to the repository makes guided walkthroughs a normal habit on every medium or large PR—so authors inspect what the agent wrote and reviewers stop rubber-stamping.
+
 **For one repository:** commit this to the repository's `.claude/settings.json` (if the file already exists, add these two keys to it):
 
 ```json
@@ -111,14 +131,14 @@ claude plugin install unmaze@unmaze-marketplace --scope project
 
 ---
 
-## Why reviewing AI-generated pull requests is hard
+## Why reviewing AI-written pull requests is hard
 
 | What you open | Reading order | What happens to your brain |
 | :--- | :--- | :--- |
 | **GitHub's "Files changed" tab** | `__tests__/` → `api/routes.ts` → `pnpm-lock.yaml` → `store.ts` → `types.ts` | You read mocked tests and route glue before you've seen the data types or the business rules they depend on. |
 | **An unmaze guide** | Overview → Chapter 1: Storage → Chapter 2: Route & UI → Appendix | Every idea shows up before anything that uses it. No jumping between 15 tabs. |
 
-Big PRs were always hard to review. With AI writing the code, they're also bigger, more frequent, and written by "someone" nobody can ask. A good code review still needs a human who understands the change — unmaze is built to get that human there quickly.
+Even a medium 300-line change is hard to trust when nobody typed it by hand—the author only skimmed it, subtle edge cases hide in plain sight, and automated review bots still miss more than a quarter of real bugs. A good code review still needs a human who understands the change, and `unmaze` is built to get both the author and the reviewer there quickly.
 
 ---
 
@@ -199,9 +219,9 @@ The reminder only fires for a push that really reached the remote, from the repo
 
 A published guide starts private. Share it with your team once in claude.ai; every refresh keeps the same link and the same sharing.
 
-### 12. Calm to read, even on a phone
+### 12. Calm to read, in three themes — even on a phone
 
-Fewer, fuller steps (about one per 150 lines of production code, 5–12 in total), roomy text at ~75 characters a line, a dark theme, and a layout that works on a phone: notes and comments stay readable while the code scrolls sideways.
+Fewer, fuller steps (about one per 150 lines of production code, 5–12 in total), roomy text at ~75 characters a line, a connected vertical reading thread in the sidebar, and a layout that works on a phone: notes and comments stay readable while the code scrolls sideways. Reviewers can switch between **Obsidian** (default warm dark with an amber thread), **Carbon** (precision dark with a cyan-teal path), and **Paper** (warm light with a vermilion thread) right in the top bar—and their browser remembers the choice across every board they open later.
 
 ![unmaze review guide on a phone: overview, inline code notes and a comment thread on a narrow screen](assets/mobile.png)
 
@@ -219,9 +239,9 @@ Fewer, fuller steps (about one per 150 lines of production code, 5–12 in total
 
 ## FAQ
 
-### How do I review a large pull request?
+### How do I review a medium or large pull request written with AI?
 
-Read it in the order it was built, not alphabetically: start with what the PR is for and what it touches, then data shapes, then the core logic, then the wiring, then the tests. unmaze does that ordering for you and adds short notes on the hard parts. Run `/unmaze <pr-url>` in Claude Code.
+Read it in the order it was built, not alphabetically: start with what the PR is for and what it touches, then data shapes, then the core logic, then the wiring, then the tests. unmaze does that ordering for you, links unfamiliar terms in your repo, and adds short notes on the hard parts. Run `/unmaze --staged` to self-review before opening, or `/unmaze <pr-url>` to review someone else's PR.
 
 ### How should I code review AI-generated code?
 
@@ -256,6 +276,15 @@ The diff is read locally by Claude Code, the same way Claude Code reads your rep
 ### Is it free?
 
 Yes — unmaze is MIT licensed. You need access to Claude Code to run it.
+
+---
+
+## Tried it on a real PR?
+
+We are actively tuning unmaze on real codebases. If you tried it on a real medium or large PR—even if you only ran it once—we would love to hear what worked and what felt slow, costly, or broken:
+
+- **[Share quick feedback from a real PR →](https://github.com/t10ko/unmaze/issues/new?template=real-pr-feedback.yml)** (3 short fields, takes 30 seconds)
+- **[Start or join a discussion →](https://github.com/t10ko/unmaze/discussions)**
 
 ---
 

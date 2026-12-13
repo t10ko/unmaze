@@ -12,7 +12,7 @@
    - `overview.diagram` (optional, gated): `{"nodes": [{"id", "label", "note", "status"}], "edges": [{"from", "to", "label", "status", "evidence", "async"}]}`. Node status `new | changed | unchanged | planned`; edge status `new | changed | removed | unchanged | planned`. Allowed only with 3+ real parts and 2+ new/changed/removed calls, or a new/changed `async` link; ≤ 6 parts and ≤ 8 calls; every new/changed/removed call needs `evidence` (`changed/file.py:42`). All-new parts render as a plain diagram, anything else as a change-marked diagram.
    - `overview.no_diagram_reason` (required when the PR changes code in 3+ parts and has no diagram): one sentence on why a picture wouldn't help; never rendered.
    - `overview.ship_facts` (**required**, exit code `2` when missing): every key answered with a short sentence, `"none"`, or `"unknown"`—`schema_migrations`, `data_backfills`, `config_and_secrets`, `feature_flags`, `dependencies`, `api_contracts`, `deploy_order`.
-   - `overview.visuals`: **1 hero** red-marked screenshot of the whole feature (max 3, exit code `2` above that). Never repeat a screenshot a step already shows.
+   - `overview.visuals`: red-marked screenshots (or `before`/`after` pairs) covering the main screens and states this PR changes (max 8, exit code `2` above that; optional `"label"`, `"title"`, `"step_id"`). 2+ slides on Overview render as a compact horizontal slider gallery; distinct step screenshots are also auto-surfaced in the Overview slider with a jump link to their step.
 3. **Mandatory Two-Sweep Concept Pipeline (`concept_candidates_extracted: true` & `concept_sweep_completed: true`, exit code `2` on violation):**
    - **Sweep 1 (`concept_sweep.py dump-prose` -> `save-candidates`):** A cold prose-only reader extracts candidate terms from the written text and marks `"keep": true` (real task-introduced or repo concepts) vs. `"keep": false` (generic tech noise).
    - **Sweep 2 (`concept_sweep.py apply`):** A repo-grounded pass looks up the actual code/diff for **only** the `keep: true` concepts, writes short casual explanations (`"origin": "introduced" | "existing"`), and semantically wraps `[[concept-id|natural phrase]]` across `prose_slots`.
@@ -258,9 +258,9 @@
 4. **Rotated Visual Containers (`table`, `points`, `visuals`, `callouts`):**
    - Keep `explanation` to **1 simple sentence**. Rotate `table` (`<= 5` rows) and `points` (`<= 5` bold-anchored 1-sentence bullets) so no step is a wall of prose.
 5. **Smart Screenshot Grouping (automatic):**
-   - 3+ screenshots in one `visuals[]` block render as a **gallery**: one large image, a captioned thumbnail strip, previous/next buttons and arrow keys. Give each a 2–4 word `"label"` for its thumbnail (falls back to the first red-mark label).
-   - `"role": "before"` + `"role": "after"` on two screenshots renders them **side by side**, outside any gallery.
-   - Every screenshot is capped at ~70% of the window height; clicking it opens the full size.
+   - On Overview, **2+ slides** render as a horizontal **slider gallery** with labeled thumbnails, previous/next buttons, swipe scrolling, and arrow keys (a `before`/`after` pair stays together as one side-by-side slide inside the slider when alongside other slides, and distinct step visuals auto-surface into the Overview slider with `"See in Step N →"` links).
+   - Inside a step, **3+ standalone screenshots** render as a slider gallery, while a lone `"role": "before"` + `"role": "after"` pair renders **side by side**. Give each screenshot a 2–4 word `"label"` for its thumbnail (falls back to `title` or the first red-mark label).
+   - Every screenshot is capped cleanly to the viewport height; clicking it opens the full size.
 6. **Red-Marked Visual Annotation Coordinates (`0..100` percentages of image width & height):**
    - `{"kind": "circle", "x": 86.2, "y": 42.7, "r": 7.0, "label": "Short label"}` (or `"rx"` & `"ry"` for ellipses)
    - `{"kind": "arrow", "from_x": 60.0, "from_y": 29.0, "to_x": 77.2, "to_y": 41.0, "label": "Short label"}`

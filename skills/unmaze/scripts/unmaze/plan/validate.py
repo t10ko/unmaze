@@ -74,9 +74,8 @@ def validate_and_normalize_plan(
     if isinstance(ov_visuals, list) and len(ov_visuals) > MAX_OVERVIEW_VISUALS:
         errors.append(
             f"Overview Focus Check FAILED — `overview.visuals` has {len(ov_visuals)} screenshots "
-            f"(max {MAX_OVERVIEW_VISUALS}). Keep 1 hero screenshot of the whole feature with red marks on the "
-            f"parts this PR feeds, and move step-specific crops into the steps that build them "
-            f"(never repeat a screenshot a step already shows)."
+            f"(max {MAX_OVERVIEW_VISUALS}). Keep the overview slider focused on the main screens and "
+            f"states this PR changes, and leave extra detail crops inside their steps."
         )
     total_annotated_visuals = validate_visuals_list(
         overview.get("visuals"), "overview", errors, search_dirs=search_dirs
@@ -215,6 +214,13 @@ def validate_and_normalize_plan(
                             "ranges": hl_ranges,
                         }
                     )
+
+    if isinstance(ov_visuals, list):
+        for v_idx, vis in enumerate(ov_visuals):
+            if isinstance(vis, dict) and isinstance(vis.get("step_id"), str) and vis["step_id"].strip():
+                ref_sid = vis["step_id"].strip()
+                if ref_sid not in seen_step_ids:
+                    errors.append(f"`overview.visuals[{v_idx}].step_id` references unknown step `{ref_sid}`.")
 
     mechanical = plan.get("mechanical") or {}
     if not isinstance(mechanical, dict):

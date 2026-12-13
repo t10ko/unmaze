@@ -1,12 +1,12 @@
 ---
 name: unmaze
-description: Resurrects human code review in the AI era by turning sprawling pull requests and git diffs into a shareable, step-by-step interactive review guide—with Arc-style stacked PR chapters, cumulative file evolution across the timeline, clickable repo concept modals, annotated Figma/UI screenshots, and verified 100% diff coverage. Use when asked to review a PR, walk through a diff, explain branch changes, untangle a large AI-generated PR, or when invoked via /unmaze.
+description: Keeps humans in control of AI-written code by turning any medium or large pull request or git diff into a shareable, step-by-step interactive review guide—with build-order chapters, cumulative file timelines, clickable repo concept modals, annotated UI screenshots, and verified 100% diff coverage. Use when asked to self-review staged changes, review a PR, walk through a diff, explain branch changes, untangle an AI-written PR, or when invoked via /unmaze.
 argument-hint: "[pr-number | pr-url | git-range | --staged | path.patch | --refresh]"
 license: MIT
 compatibility: Requires Python 3.9+ and git (plus gh CLI when fetching GitHub PRs by number or URL).
 metadata:
   author: t10ko
-  version: "0.18.2"
+  version: "0.19.0"
 ---
 
 # Build a guided code review

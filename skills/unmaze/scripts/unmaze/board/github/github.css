@@ -31,7 +31,7 @@
   cursor: pointer;
 }
 .gh-btn:hover { border-color: var(--text); }
-.gh-btn-primary { background: var(--accent); border-color: var(--accent); color: var(--surface); }
+.gh-btn-primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .gh-btn-primary:hover { filter: brightness(1.08); border-color: var(--accent); }
 .gh-btn[disabled] { opacity: 0.6; cursor: progress; }
 

@@ -300,14 +300,21 @@ class BoardTests(ReviewFixture):
         shot = copy.deepcopy(self.sample_plan["overview"]["visuals"][0])
         shot.pop("figma_url", None)
 
-        # Overview: more than 3 screenshots is rejected (one hero + crops belong in their steps).
+        # Overview: up to MAX_OVERVIEW_VISUALS (8) allowed; more than 8 is rejected.
         crowded = copy.deepcopy(self.sample_plan)
-        crowded["overview"]["visuals"] = [copy.deepcopy(shot) for _ in range(4)]
+        crowded["overview"]["visuals"] = [copy.deepcopy(shot) for _ in range(build_artifact.MAX_OVERVIEW_VISUALS + 1)]
         with self.assertRaises(build_artifact.PlanValidationError) as ctx_cap:
             build_artifact.validate_and_normalize_plan(manifest, crowded)
         self.assertIn("Overview Focus Check FAILED", str(ctx_cap.exception))
 
-        # 3 screenshots in one step -> gallery with 3 tabs, only the first slide visible.
+        # Overview visuals may link to a step via `step_id`, and unknown step IDs fail validation.
+        bad_step_ref = copy.deepcopy(self.sample_plan)
+        bad_step_ref["overview"]["visuals"][0]["step_id"] = "step-999"
+        with self.assertRaises(build_artifact.PlanValidationError) as ctx_ref:
+            build_artifact.validate_and_normalize_plan(manifest, bad_step_ref)
+        self.assertIn("references unknown step `step-999`", str(ctx_ref.exception))
+
+        # 3 screenshots in one step -> scroll-snap gallery with 3 labeled tabs and carousel semantics.
         gallery_plan = copy.deepcopy(self.sample_plan)
         gallery_plan["steps"][3]["visuals"] = [
             {**copy.deepcopy(shot), "label": f"View {i}"} for i in range(1, 4)
@@ -316,26 +323,29 @@ class BoardTests(ReviewFixture):
             manifest, gallery_plan, search_dirs=[REPO_ROOT / "examples"]
         )
         rendered = build_artifact.build_html_artifact(manifest, validated, search_dirs=[REPO_ROOT / "examples"])
-        step4 = rendered.split('id="step-4"', 1)[1].split("</section>", 1)[0]
+        step4 = rendered.split('id="step-4"', 1)[1].split("</section>\n\n<section", 1)[0]
         self.assertIn('class="vis-gallery"', step4)
+        self.assertIn('aria-roledescription="carousel"', step4)
+        self.assertIn('class="vis-gallery-track"', step4)
         self.assertEqual(step4.count('class="vis-gallery-tab"'), 3)
-        self.assertEqual(step4.count('role="tabpanel"'), 3)
-        self.assertEqual(step4.count('role="tabpanel" aria-labelledby="gal-step-4-0-tab">'), 1)
-        self.assertEqual(len(re.findall(r'aria-labelledby="gal-step-4-[12]-tab" hidden>', step4)), 2)
+        self.assertEqual(step4.count('aria-roledescription="slide"'), 3)
+        self.assertEqual(step4.count('aria-current="true"'), 1)
+        self.assertEqual(step4.count('aria-current="false"'), 2)
         self.assertIn("View 2", step4)
-        self.assertIn('<span class="vis-gallery-count" aria-live="polite">1 / 3</span>', step4)
+        self.assertIn('<span class="vis-gallery-count">1 / 3</span>', step4)
+        self.assertIn('class="visually-hidden vis-gallery-status" role="status" aria-live="polite"', step4)
         self.assertNotIn("\x00", rendered)
 
-        # 2 screenshots -> plain stack, no gallery, nothing hidden.
+        # 2 screenshots inside a step -> plain stack, no gallery.
         pair_plan = copy.deepcopy(self.sample_plan)
         pair_plan["steps"][3]["visuals"] = [copy.deepcopy(shot), copy.deepcopy(shot)]
         validated_two = build_artifact.validate_and_normalize_plan(manifest, pair_plan)
         rendered_two = build_artifact.build_html_artifact(manifest, validated_two, search_dirs=[REPO_ROOT / "examples"])
-        step4_two = rendered_two.split('id="step-4"', 1)[1].split("</section>", 1)[0]
+        step4_two = rendered_two.split('id="step-4"', 1)[1].split("</section>\n\n<section", 1)[0]
         self.assertNotIn('class="vis-gallery"', step4_two)
         self.assertEqual(step4_two.count('<figure class="visual-card">'), 2)
 
-        # before/after roles -> side-by-side pair that never joins a gallery.
+        # before/after roles in a step -> side-by-side pair that never joins a step gallery.
         compare_plan = copy.deepcopy(self.sample_plan)
         compare_plan["steps"][3]["visuals"] = [
             {**copy.deepcopy(shot), "role": "before"},
@@ -345,7 +355,7 @@ class BoardTests(ReviewFixture):
         ]
         validated_cmp = build_artifact.validate_and_normalize_plan(manifest, compare_plan)
         rendered_cmp = build_artifact.build_html_artifact(manifest, validated_cmp, search_dirs=[REPO_ROOT / "examples"])
-        step4_cmp = rendered_cmp.split('id="step-4"', 1)[1].split("</section>", 1)[0]
+        step4_cmp = rendered_cmp.split('id="step-4"', 1)[1].split("</section>\n\n<section", 1)[0]
         self.assertIn('class="vis-compare"', step4_cmp)
         self.assertIn('vis-role-before', step4_cmp)
         self.assertIn('vis-role-after', step4_cmp)
@@ -357,22 +367,107 @@ class BoardTests(ReviewFixture):
             build_artifact.validate_and_normalize_plan(manifest, bad_role)
         self.assertIn(".role` must be one of", str(ctx_role.exception))
 
+    def test_overview_visual_tour_promotes_step_visuals_and_deduplicates(self) -> None:
+        # 1. Free-shipping example: Overview has 1 shot + Step 2 has bulky shot + Step 4 has before/after pair -> 3-slide tour!
+        fs_dir = REPO_ROOT / "examples" / "free-shipping"
+        with tempfile.TemporaryDirectory() as tmp:
+            out_dir = Path(tmp) / "fs"
+            res = subprocess.run(
+                [
+                    sys.executable, str(SCRIPTS_DIR / "parse_diff.py"),
+                    "--patch", str(fs_dir / "free-shipping.patch"),
+                    "--context-dir", str(fs_dir / "context"),
+                    "--no-github-activity",
+                    "--out-dir", str(out_dir),
+                ],
+                capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(res.returncode, 0, res.stderr)
+            fs_manifest = json.loads((out_dir / "diff-manifest.json").read_text(encoding="utf-8"))
+        fs_plan = json.loads((fs_dir / "plan.json").read_text(encoding="utf-8"))
+        validated_fs = build_artifact.validate_and_normalize_plan(fs_manifest, fs_plan, search_dirs=[fs_dir])
+        rendered_fs = build_artifact.build_html_artifact(fs_manifest, validated_fs, search_dirs=[fs_dir])
+        ov_fs = rendered_fs.split('id="step-overview"', 1)[1].split('id="step-1"', 1)[0]
+        self.assertIn("Visual tour of changes", ov_fs)
+        self.assertIn('id="gal-overview"', ov_fs)
+        self.assertEqual(ov_fs.count('class="vis-gallery-tab"'), 3)
+        self.assertEqual(ov_fs.count('aria-roledescription="slide"'), 3)
+        self.assertIn('class="vis-compare-slide"', ov_fs)
+        self.assertIn('class="vis-thumb-pair"', ov_fs)
+        self.assertIn('data-goto-step="step-2"', ov_fs)
+        self.assertIn('data-goto-step="step-4"', ov_fs)
+        self.assertIn("See Step 2 →", ov_fs)
+        self.assertIn("See Step 4 →", ov_fs)
+
+        # 2. Sample payments plan: Overview and Step 4 share the same image -> deduplicated to 1 card (no carousel).
+        manifest = self._build_sample_manifest()
+        validated = build_artifact.validate_and_normalize_plan(
+            manifest, copy.deepcopy(self.sample_plan), search_dirs=[REPO_ROOT / "examples"]
+        )
+        rendered = build_artifact.build_html_artifact(manifest, validated, search_dirs=[REPO_ROOT / "examples"])
+        ov_pay = rendered.split('id="step-overview"', 1)[1].split('id="step-1"', 1)[0]
+        self.assertNotIn('id="gal-overview"', ov_pay)
+        self.assertEqual(ov_pay.count('<figure class="visual-card">'), 1)
+
+    def test_overview_outline_steps_appendix_and_expandable_footprint(self) -> None:
+        # 1. Chapters with missing summaries (Hono example) still show every step title instead of bare "2 steps".
+        hono_dir = REPO_ROOT / "examples" / "hono-compose-handlers"
+        hono_manifest = json.loads((hono_dir / "diff-manifest.json").read_text(encoding="utf-8"))
+        hono_plan = json.loads((hono_dir / "plan.json").read_text(encoding="utf-8"))
+        validated_hono = build_artifact.validate_and_normalize_plan(hono_manifest, hono_plan)
+        rendered_hono = build_artifact.build_html_artifact(hono_manifest, validated_hono)
+        ov_hono = rendered_hono.split('id="step-overview"', 1)[1].split('id="step-1"', 1)[0]
+        self.assertIn("What's in this review", ov_hono)
+        self.assertNotIn("<td>2 steps</td>", ov_hono)
+        self.assertEqual(ov_hono.count('class="ov-step-chip"'), 4)
+        self.assertIn("Unpack handler parts and scope", ov_hono)
+        self.assertIn("Package export map entries", ov_hono)
+        self.assertIn('data-route="overview"', rendered_hono)
+        self.assertIn('data-route="step-1"', rendered_hono)
+        self.assertIn('data-route="appendix"', rendered_hono)
+
+        # 2. Flat review without chapters still shows every step on Overview.
+        manifest = self._build_sample_manifest()
+        flat_plan = copy.deepcopy(self.sample_plan)
+        flat_plan.pop("chapters", None)
+        validated_flat = build_artifact.validate_and_normalize_plan(manifest, flat_plan)
+        rendered_flat = build_artifact.build_html_artifact(manifest, validated_flat, search_dirs=[REPO_ROOT / "examples"])
+        ov_flat = rendered_flat.split('id="step-overview"', 1)[1].split('id="step-1"', 1)[0]
+        self.assertIn("What's in this review", ov_flat)
+        self.assertIn("Step 1 · Lock table and TypeScript types →", ov_flat)
+        self.assertIn("Barrel exports &amp; lockfile", ov_flat)
+
+        # 3. Footprint with > 8 rows renders remaining parts inside an expandable <details> disclosure.
+        many_rows = [
+            {"path": f"pkg-{i}", "label": f"Part {i}", "change": f"Updates part {i}.",
+             "entry_points": [], "files": [f"pkg-{i}/index.ts"], "additions": 10, "deletions": 2}
+            for i in range(1, 11)
+        ]
+        fp_html = build_artifact.render_footprint_html(many_rows, {})
+        self.assertIn('class="fp-more-details"', fp_html)
+        self.assertIn("Show 2 more parts (2 files)", fp_html)
+        self.assertIn("Part 9", fp_html)
+        self.assertIn("Part 10", fp_html)
+
     def test_board_and_summary_link_back_to_unmaze(self) -> None:
         manifest = self._build_sample_manifest()
         validated = build_artifact.validate_and_normalize_plan(
             manifest, copy.deepcopy(self.sample_plan), search_dirs=[REPO_ROOT / "examples"]
         )
-        home = "https://github.com/t10ko/unmaze"
+        guide_url = "https://t10ko.github.io/unmaze/?ref=guide"
+        install_url = "https://t10ko.github.io/unmaze/?ref=guide-install&install=1"
+        md_url = "https://t10ko.github.io/unmaze/?ref=md-summary"
+        blurb_url = "https://t10ko.github.io/unmaze/?ref=pr-blurb"
         html_out = build_artifact.build_html_artifact(manifest, validated)
         self.assertIn(
-            f'<a class="arc-brand" href="{home}" target="_blank" rel="noopener noreferrer"', html_out,
+            f'<a class="arc-brand" href="{guide_url}" target="_blank" rel="noopener noreferrer"', html_out,
             "the top-bar name opens the project",
         )
         self.assertRegex(
             html_out,
             r'(?s)<footer class="foot-hint">.*<p class="foot-credit">Made with <a href="'
-            + re.escape(home) + r'" target="_blank" rel="noopener noreferrer">unmaze</a>, .*'
-            + r'<a href="' + re.escape(home + "#install-in-30-seconds")
+            + re.escape(guide_url) + r'" target="_blank" rel="noopener noreferrer">unmaze</a>, .*'
+            + r'<a href="' + re.escape(install_url)
             + r'" target="_blank" rel="noopener noreferrer">Install for Claude Code →</a></p>\s*</footer>',
         )
 
@@ -382,7 +477,7 @@ class BoardTests(ReviewFixture):
                    build_artifact.build_markdown_summary(manifest, validated, cfg)):
             tail = md.rstrip("\n").split("\n")[-4:]
             self.assertEqual(tail[:3], ["", "---", ""], "a blank line keeps the divider from turning text into a heading")
-            self.assertTrue(tail[3].startswith(f"<sub>Made with [unmaze]({home}), "), tail[3])
+            self.assertTrue(tail[3].startswith(f"<sub>Made with [unmaze]({md_url}), "), tail[3])
 
         from unmaze.markdown import build_pr_share_blurb
         blurb = build_pr_share_blurb(
@@ -396,5 +491,23 @@ class BoardTests(ReviewFixture):
         self.assertIn("**Reading order:**", blurb)
         self.assertIn("1. **", blurb)
         self.assertIn("5/5 checks passed", blurb)
-        self.assertIn(f"Made with [unmaze]({home})", blurb)
+        self.assertIn(f"Made with [unmaze]({blurb_url})", blurb)
         self.assertNotIn("[[", blurb)
+
+    def test_board_signature_themes_logo_and_persistence(self) -> None:
+        manifest = self._build_sample_manifest()
+        validated = build_artifact.validate_and_normalize_plan(
+            manifest, copy.deepcopy(self.sample_plan), search_dirs=[REPO_ROOT / "examples"]
+        )
+        html_out = build_artifact.build_html_artifact(manifest, validated)
+        self.assertIn('<html lang="en" data-theme="obsidian">', html_out)
+        self.assertIn('rel="icon" type="image/svg+xml"', html_out)
+        self.assertIn('class="arc-brand-mark"', html_out)
+        for choice in ("obsidian", "carbon", "paper"):
+            self.assertIn(f'data-theme-choice="{choice}"', html_out)
+            self.assertIn(f'html[data-theme="{choice}"]', html_out)
+        self.assertIn('localStorage.getItem("unmaze-theme")', html_out)
+        self.assertIn('localStorage.setItem(THEME_KEY, theme)', html_out)
+        self.assertIn('window.addEventListener("storage"', html_out)
+        self.assertNotIn("#58a6ff", html_out)
+        self.assertNotIn("#0b0f16", html_out)

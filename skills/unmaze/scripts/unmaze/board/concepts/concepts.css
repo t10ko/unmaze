@@ -3,21 +3,25 @@
   appearance: none;
   border: 0;
   background: transparent;
-  color: var(--accent);
+  background: color-mix(in oklab, var(--accent-soft), transparent 48%);
+  color: var(--text);
   font: inherit;
   font-weight: 540;
-  padding: 0 0.08rem;
+  padding: 0.01rem 0.2rem;
   margin: 0;
-  border-radius: 3px;
+  border-radius: 4px;
   text-decoration-line: underline;
   text-decoration-style: dotted;
+  text-decoration-color: var(--accent-line);
   text-decoration-thickness: 1.5px;
   text-underline-offset: 3px;
   cursor: pointer;
 }
 
 .concept-link:hover {
+  color: var(--accent);
   background: var(--accent-soft);
+  text-decoration-color: var(--accent);
   text-decoration-style: solid;
 }
 
@@ -48,7 +52,7 @@
   block-size: 1.15em;
   border-radius: 999px;
   background: var(--accent);
-  color: var(--surface);
+  color: var(--accent-ink);
   display: inline-flex;
   align-items: center;
   justify-content: center;

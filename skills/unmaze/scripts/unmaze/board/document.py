@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from unmaze import UNMAZE_HOMEPAGE, UNMAZE_PITCH
+from unmaze import UNMAZE_GUIDE_INSTALL_URL, UNMAZE_GUIDE_URL, UNMAZE_PITCH
 from unmaze.board.approvals import panel as owners_panel
 from unmaze.board.assets import asset_bundle, read_asset, render_template
 from unmaze.board.concepts.panel import build_concept_lookup, render_concept_templates_html
@@ -106,7 +106,11 @@ def build_html_artifact(
     )
     e2e_pill_html = e2e_panel.render_overview_pill_html(e2e, e2e_idx) if e2e else ""
     panels_html = [
-        render_overview_panel(manifest, plan, asset_dirs, concept_lookup, step_index_by_id, e2e_pill_html, all_links)
+        render_overview_panel(
+            manifest, plan, asset_dirs, concept_lookup, step_index_by_id,
+            e2e_pill_html, all_links, step_title_by_id=step_title_by_id,
+            mech_idx=mech_idx if mech_groups else None,
+        )
     ]
     # Work back from the appendix so the last step and optional panels all link to their successor.
     next_btn = (
@@ -124,8 +128,14 @@ def build_html_artifact(
         (st["id"], step_title_by_id[st["id"]], {file_cards.hunks[sl["hunk_id"]]["file_path"] for sl in st["_slices"]})
         for st in steps
     ]
+    extra_route = {
+        "e2e": ("e2e", ""),
+        "cmp": ("compare", "cmp"),
+        "appr": ("approvals", "appr"),
+    }
     for key in extra_order:
         idx = extra_idx[key]
+        route, aliases = extra_route[key]
         if key == "e2e":
             eyebrow = e2e_panel.render_eyebrow_text(e2e)
             body = e2e_panel.render_section_body_html(e2e, step_files)
@@ -146,6 +156,8 @@ def build_html_artifact(
             render_template(
                 "steps/extra.html",
                 key=key,
+                route=route,
+                aliases=aliases,
                 next_label=esc(extra_title[key] + " →"),
                 index=idx,
                 areas=esc(all_area_ids),
@@ -228,7 +240,8 @@ def build_html_artifact(
     return render_template(
         "board.html",
         title=esc(title),
-        homepage=UNMAZE_HOMEPAGE,
+        guide_url=UNMAZE_GUIDE_URL,
+        guide_install_url=UNMAZE_GUIDE_INSTALL_URL,
         pitch=UNMAZE_PITCH,
         styles=styles,
         expand_chunk=EXPAND_CHUNK,
@@ -257,7 +270,8 @@ def build_html_artifact(
         owners_data=owners_panel.render_data_script(approvals) if approvals else "",
         board_scripts=asset_bundle(
             "navigation/navigation.js", "scope_filter/filter.js", "diff/interactions.js",
-            "concepts/dialog.js", "visuals/gallery.js", "visuals/zoom.js", "events.js",
+            "concepts/dialog.js", "visuals/gallery.js", "visuals/zoom.js",
+            "navigation/url-state.js", "events.js",
         ),
         panel_scripts="".join(panel_scripts),
     )

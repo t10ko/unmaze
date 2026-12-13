@@ -26,9 +26,25 @@
 }
 
 .vis-badge { font-weight: 650; color: var(--muted); }
-.visual-actions { display: flex; align-items: center; gap: 0.65rem; }
+.visual-actions { display: flex; align-items: center; gap: 0.55rem; flex-wrap: wrap; }
 .vis-ext-link { color: var(--accent); text-decoration: none; font-weight: 550; }
 .vis-ext-link:hover { text-decoration: underline; }
+.vis-step-jump {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--accent);
+  border-radius: 6px;
+  min-block-size: 24px;
+  padding: 0.14rem 0.52rem;
+  font: inherit;
+  font-size: 0.74rem;
+  font-weight: 620;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.vis-step-jump:hover { border-color: var(--accent); background: var(--accent-soft); }
+.vis-step-jump:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 .snapshot-toggle-btn {
   appearance: none;
@@ -78,6 +94,11 @@
 }
 .vis-role-before { background: var(--del-bg); color: var(--del-fg); }
 .vis-role-after { background: var(--add-bg); color: var(--add-fg); }
+.vis-role-compare { background: var(--accent-soft); color: var(--accent); }
+
+.overview-tour { display: flex; flex-direction: column; gap: 0.55rem; }
+.overview-tour-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.45rem; }
+.overview-tour-sub { font-size: 0.76rem; font-weight: 500; color: var(--muted); }
 
 .visuals-block { display: flex; flex-direction: column; gap: 0.85rem; margin: 0 0 1.25rem; }
 .visuals-block > .visuals-stack { margin: 0; }
@@ -90,7 +111,10 @@
   align-items: start;
 }
 
-/* Gallery: one large screenshot + captioned thumbnail strip (3+ screenshots in one block) */
+.vis-compare-slide { background: var(--subtle); }
+.vis-compare-slide > .vis-compare { padding: 0.75rem; }
+
+/* Slider gallery: visible labeled filmstrip + scroll-snap horizontal slide track */
 .vis-gallery {
   border: 1px solid var(--border);
   border-radius: 10px;
@@ -107,22 +131,26 @@
 }
 
 .vis-gallery-tabs {
+  order: 1;
   display: flex;
   gap: 0.45rem;
   overflow-x: auto;
+  overscroll-behavior-x: contain;
   flex: 1;
   min-width: 0;
-  padding-bottom: 0.1rem;
+  padding: 0.1rem 0.05rem 0.15rem;
 }
 
 .vis-gallery-tab {
+  position: relative;
   appearance: none;
   flex: 0 0 auto;
-  inline-size: 9.5rem;
+  inline-size: 10rem;
+  min-block-size: 24px;
   display: flex;
   flex-direction: column;
   gap: 0.3rem;
-  padding: 0.3rem;
+  padding: 0.32rem;
   border: 1.5px solid var(--border);
   border-radius: 8px;
   background: var(--surface);
@@ -131,21 +159,39 @@
   font-size: 0.74rem;
   text-align: left;
   cursor: pointer;
+  touch-action: manipulation;
 }
 
 .vis-gallery-tab:hover { border-color: var(--accent); color: var(--text); }
+.vis-gallery-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-.vis-gallery-tab[aria-selected="true"] {
+.vis-gallery-tab[aria-current="true"] {
   border-color: var(--accent);
   color: var(--text);
-  font-weight: 640;
+  font-weight: 660;
   box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.vis-gallery-tab[aria-current="true"]::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0.45rem;
+  inset-block-end: -1px;
+  block-size: 3px;
+  border-radius: 999px;
+  background: var(--accent);
+}
+
+.vis-thumb-wrap {
+  position: relative;
+  display: block;
+  inline-size: 100%;
 }
 
 .vis-thumb {
   display: block;
   inline-size: 100%;
-  block-size: 3.6rem;
+  block-size: 3.4rem;
   object-fit: cover;
   object-position: top;
   border-radius: 5px;
@@ -154,22 +200,42 @@
 
 .vis-thumb:not([src]) { visibility: hidden; }
 
+.vis-thumb-pair {
+  position: absolute;
+  inset-block-start: 0.2rem;
+  inset-inline-end: 0.2rem;
+  padding: 0.04rem 0.28rem;
+  border-radius: 4px;
+  background: var(--rail);
+  background: color-mix(in oklab, var(--rail), transparent 16%);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: 0.68rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
 .vis-tab-label {
   display: flex;
+  align-items: center;
   gap: 0.3rem;
+  min-width: 0;
+}
+
+.vis-tab-text {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
-.vis-tab-num { color: var(--accent); font-weight: 700; }
+.vis-tab-num { color: var(--accent); font-weight: 700; flex-shrink: 0; }
 
-.vis-gallery-nav { display: flex; align-items: center; gap: 0.35rem; flex-shrink: 0; }
+.vis-gallery-nav { order: 2; display: flex; align-items: center; gap: 0.35rem; flex-shrink: 0; }
 
 .vis-gallery-step {
   appearance: none;
-  inline-size: 2rem;
-  block-size: 2rem;
+  min-inline-size: 2rem;
+  min-block-size: 2rem;
   border: 1px solid var(--border);
   border-radius: 7px;
   background: var(--surface);
@@ -177,9 +243,11 @@
   font-size: 1.1rem;
   line-height: 1;
   cursor: pointer;
+  touch-action: manipulation;
 }
 
 .vis-gallery-step:hover { border-color: var(--accent); color: var(--accent); }
+.vis-gallery-step:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 .vis-gallery-count {
   font-family: ui-monospace, SFMono-Regular, monospace;
@@ -189,13 +257,40 @@
   text-align: center;
 }
 
-.vis-gallery-slides > .visual-card { border: 0; border-radius: 0; }
-.vis-gallery-slides > .visual-card[hidden] { display: none; }
+.vis-gallery-track {
+  display: flex;
+  align-items: flex-start;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  touch-action: manipulation;
+  scrollbar-width: none;
+}
+
+.vis-gallery-track::-webkit-scrollbar { display: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .vis-gallery-track {
+    scroll-behavior: smooth;
+    transition: block-size 180ms ease;
+  }
+}
+
+.vis-gallery-slide {
+  flex: 0 0 100%;
+  min-width: 0;
+  scroll-snap-align: center;
+}
+
+.vis-gallery-slide > .visual-card { border: 0; border-radius: 0; }
+.vis-gallery .visual-stage { max-inline-size: calc(min(54vh, 520px) * var(--vis-ar, 1.6)); }
+.vis-caption-title { color: var(--text); font-weight: 650; }
 
 @media (max-width: 640px) {
   .vis-gallery-bar { flex-direction: column; align-items: stretch; }
-  .vis-gallery-nav { justify-content: space-between; }
-  .vis-gallery-tab { inline-size: 7.5rem; }
+  .vis-gallery-nav { order: 1; justify-content: space-between; }
+  .vis-gallery-tabs { order: 2; }
+  .vis-gallery-tab { inline-size: 8rem; }
 }
 .visual-overlay { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; pointer-events: none; }
 .visual-caption {

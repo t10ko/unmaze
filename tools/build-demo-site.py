@@ -10,6 +10,8 @@ Publishes three real interactive unmaze guides with zero external dependencies:
 from __future__ import annotations
 
 import argparse
+import html as html_lib
+import os
 import shutil
 import subprocess
 import sys
@@ -21,6 +23,7 @@ SCRIPTS_DIR = REPO_ROOT / "skills" / "unmaze" / "scripts"
 EXAMPLES_DIR = REPO_ROOT / "examples"
 ASSETS_DIR = REPO_ROOT / "assets"
 HOMEPAGE_REPO = "https://github.com/t10ko/unmaze"
+FEEDBACK_URL = f"{HOMEPAGE_REPO}/issues/new?template=real-pr-feedback.yml"
 SITE_ORIGIN = "https://t10ko.github.io/unmaze"
 
 DEMOS = [
@@ -28,15 +31,15 @@ DEMOS = [
         "id": "free-shipping",
         "label": "Free shipping + E2E QA",
         "path": "",
-        "og_title": "unmaze live demo — AI code review guides for big pull requests",
-        "og_desc": "Click through an interactive code review guide with build-order chapters, red-marked screenshots, end-to-end QA GIFs, and CODEOWNERS.",
+        "og_title": "unmaze live demo — Human code review guides for AI-written pull requests",
+        "og_desc": "Click through an interactive code review guide for medium or large AI-written changes: build-order chapters, red-marked screenshots, E2E QA GIFs, and CODEOWNERS.",
     },
     {
         "id": "hono-pr-5693",
         "label": "Real PR: hono#5693",
         "path": "hono-pr-5693/",
         "og_title": "unmaze live demo — Real open-source PR (honojs/hono#5693)",
-        "og_desc": "See how unmaze turns a real 13-file Hono pull request into a calm, 4-step walkthrough with an architecture diagram and real GitHub checks.",
+        "og_desc": "See how unmaze turns a real 13-file Hono pull request into a calm, 4-step walkthrough with an architecture diagram, clickable repo concepts, and real GitHub checks.",
     },
     {
         "id": "payments",
@@ -49,8 +52,8 @@ DEMOS = [
 
 DEMO_BAR_CSS = """
 .unmaze-demo-bar {
-  background: #0d1420;
-  border-bottom: 1px solid #263246;
+  background: var(--rail);
+  border-bottom: 1px solid var(--border);
   padding: 0.45rem 0.9rem;
   display: flex;
   flex-wrap: wrap;
@@ -58,7 +61,7 @@ DEMO_BAR_CSS = """
   justify-content: space-between;
   gap: 0.5rem 0.85rem;
   font-size: 0.8rem;
-  color: #9fb0c7;
+  color: var(--muted);
 }
 .unmaze-demo-bar-left, .unmaze-demo-bar-right {
   display: flex;
@@ -71,32 +74,35 @@ DEMO_BAR_CSS = """
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: #58a6ff;
+  color: var(--accent);
   margin-right: 0.25rem;
 }
 .unmaze-demo-pill {
-  color: #c9d5e6;
+  color: var(--text);
   text-decoration: none;
   padding: 0.22rem 0.62rem;
   border-radius: 999px;
-  border: 1px solid #2a364a;
-  background: #141c29;
+  border: 1px solid var(--border);
+  background: var(--surface);
   font-weight: 560;
   transition: border-color 120ms ease, color 120ms ease, background 120ms ease;
 }
 .unmaze-demo-pill:hover {
-  border-color: #58a6ff;
-  color: #ffffff;
+  border-color: var(--accent);
+  color: var(--accent);
 }
 .unmaze-demo-pill.is-current {
-  background: #192b44;
-  border-color: #58a6ff;
-  color: #e6edf5;
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+  color: var(--text);
   font-weight: 660;
 }
 .unmaze-demo-cta {
-  color: #0b0f16;
-  background: #58a6ff;
+  color: var(--accent-ink);
+  background: var(--accent);
+  border: 1px solid transparent;
+  cursor: pointer;
+  font: inherit;
   text-decoration: none;
   padding: 0.25rem 0.7rem;
   border-radius: 7px;
@@ -105,15 +111,403 @@ DEMO_BAR_CSS = """
 }
 .unmaze-demo-cta:hover { opacity: 0.92; }
 .unmaze-demo-gh {
-  color: #c9d5e6;
+  color: var(--text);
   text-decoration: none;
   padding: 0.22rem 0.55rem;
   border-radius: 7px;
-  border: 1px solid #2a364a;
+  border: 1px solid var(--border);
+  background: var(--surface);
   font-weight: 580;
   white-space: nowrap;
 }
-.unmaze-demo-gh:hover { border-color: #8c98a9; color: #ffffff; }
+.unmaze-demo-gh:hover { border-color: var(--accent); color: var(--accent); }
+.unmaze-install-dialog {
+  width: min(36rem, calc(100vw - 2rem));
+  max-height: calc(100vh - 2.5rem);
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--text);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.5);
+}
+.unmaze-install-dialog::backdrop {
+  background: rgba(10, 9, 8, 0.68);
+  backdrop-filter: blur(2px);
+}
+.unmaze-install-inner {
+  padding: 1.15rem 1.25rem 1.25rem;
+  overflow-y: auto;
+  max-height: calc(100vh - 2.5rem);
+}
+.unmaze-install-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.85rem;
+}
+.unmaze-install-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--text);
+}
+.unmaze-install-sub {
+  margin: 0.2rem 0 0;
+  font-size: 0.83rem;
+  color: var(--muted);
+}
+.unmaze-install-close {
+  min-inline-size: 32px;
+  min-block-size: 32px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  flex: none;
+}
+.unmaze-install-close:hover { border-color: var(--accent); color: var(--accent); }
+.unmaze-install-option {
+  margin-top: 0.85rem;
+  padding: 0.75rem 0.85rem;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
+}
+.unmaze-install-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  margin-bottom: 0.45rem;
+}
+.unmaze-install-label {
+  font-size: 0.82rem;
+  font-weight: 650;
+  color: var(--text);
+}
+.unmaze-install-badge {
+  font-size: 0.7rem;
+  font-weight: 650;
+  color: var(--add-fg);
+  background: var(--add-bg);
+  border: 1px solid color-mix(in oklab, var(--add-fg), transparent 65%);
+  padding: 0.08rem 0.45rem;
+  border-radius: 999px;
+  margin-left: 0.4rem;
+}
+.unmaze-copy {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.unmaze-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 32px;
+  min-block-size: 32px;
+  padding: 0.25rem 0.5rem;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--subtle);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease, color 140ms ease;
+}
+.unmaze-copy-btn:hover { border-color: var(--accent); color: var(--accent); }
+.unmaze-copy-btn[data-copied] { border-color: var(--add-fg); background: var(--add-bg); color: var(--add-fg); }
+.unmaze-copy-btn[data-failed] { border-color: var(--del-fg); background: var(--del-bg); color: var(--del-fg); }
+.unmaze-copy-btn .unmaze-icon-check { display: none; }
+.unmaze-copy-btn[data-copied] .unmaze-icon-copy { display: none; }
+.unmaze-copy-btn[data-copied] .unmaze-icon-check { display: block; }
+.unmaze-copy-tip {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--add-fg);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 150ms ease;
+  white-space: nowrap;
+}
+.unmaze-copy-btn[data-copied] + .unmaze-copy-tip { opacity: 1; color: var(--add-fg); }
+.unmaze-copy-btn[data-failed] + .unmaze-copy-tip { opacity: 1; color: var(--del-fg); }
+.unmaze-install-pre {
+  margin: 0;
+  padding: 0.55rem 0.7rem;
+  border-radius: 7px;
+  background: var(--rail);
+  border: 1px solid var(--border);
+  overflow-x: auto;
+  font-size: 0.8rem;
+  line-height: 1.48;
+  color: var(--text);
+}
+.unmaze-install-foot {
+  margin-top: 0.95rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.unmaze-install-foot a {
+  color: var(--accent);
+  text-decoration: none;
+  font-weight: 560;
+}
+.unmaze-install-foot a:hover { text-decoration: underline; }
+@media (prefers-reduced-motion: reduce) {
+  .unmaze-copy-btn, .unmaze-copy-tip { transition: opacity 120ms linear; }
+}
+"""
+
+COPY_ICON_HTML = (
+    '<svg class="unmaze-icon-copy" width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">'
+    '<path d="M0 6.75C0 5.784.784 5 1.75 5h1.5a.75.75 0 0 1 0 1.5h-1.5a.25.25 0 0 0-.25.25v7.5c0 .138.112.25.25.25h7.5a.25.25 0 0 0 .25-.25v-1.5a.75.75 0 0 1 1.5 0v1.5A1.75 1.75 0 0 1 9.25 16h-7.5A1.75 1.75 0 0 1 0 14.25Z"/>'
+    '<path d="M5 1.75C5 .784 5.784 0 6.75 0h7.5C15.216 0 16 .784 16 1.75v7.5A1.75 1.75 0 0 1 14.25 11h-7.5A1.75 1.75 0 0 1 5 9.25Zm1.75-.25a.25.25 0 0 0-.25.25v7.5c0 .138.112.25.25.25h7.5a.25.25 0 0 0 .25-.25v-7.5a.25.25 0 0 0-.25-.25Z"/>'
+    '</svg>'
+    '<svg class="unmaze-icon-check" width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">'
+    '<path d="M13.78 4.22a.75.75 0 0 1 0 1.06l-7.25 7.25a.75.75 0 0 1-1.06 0L2.22 9.28a.751.751 0 0 1 .018-1.042.751.751 0 0 1 1.042-.018L6 10.94l6.72-6.72a.75.75 0 0 1 1.06 0Z"/>'
+    '</svg>'
+)
+
+INSTALL_DIALOG_HTML = f"""
+  <dialog id="unmaze-install-dialog" class="unmaze-install-dialog" aria-labelledby="unmaze-install-title">
+    <div class="unmaze-install-inner">
+      <div class="unmaze-install-head">
+        <div>
+          <h2 id="unmaze-install-title" class="unmaze-install-title">Install unmaze in 30 seconds</h2>
+          <p class="unmaze-install-sub">Free, MIT-licensed Claude Code skill. Requires Python 3.9+ and git.</p>
+        </div>
+        <button type="button" class="unmaze-install-close" commandfor="unmaze-install-dialog" command="close" aria-label="Close install dialog">✕</button>
+      </div>
+
+      <div class="unmaze-install-option">
+        <div class="unmaze-install-label-row">
+          <span class="unmaze-install-label">Claude Code plugin<span class="unmaze-install-badge">Recommended</span></span>
+          <span class="unmaze-copy">
+            <button type="button" class="unmaze-copy-btn" command="--copy" commandfor="unmaze-cmd-plugin" data-copy-kind="plugin" aria-label="Copy Claude Code plugin install commands">{COPY_ICON_HTML}</button>
+            <span class="unmaze-copy-tip" role="status"></span>
+          </span>
+        </div>
+        <pre class="unmaze-install-pre"><code id="unmaze-cmd-plugin">/plugin marketplace add t10ko/unmaze
+/plugin install unmaze</code></pre>
+      </div>
+
+      <div class="unmaze-install-option">
+        <div class="unmaze-install-label-row">
+          <span class="unmaze-install-label">Or via npx skills</span>
+          <span class="unmaze-copy">
+            <button type="button" class="unmaze-copy-btn" command="--copy" commandfor="unmaze-cmd-npx" data-copy-kind="npx" aria-label="Copy npx skills install command">{COPY_ICON_HTML}</button>
+            <span class="unmaze-copy-tip" role="status"></span>
+          </span>
+        </div>
+        <pre class="unmaze-install-pre"><code id="unmaze-cmd-npx">npx skills add t10ko/unmaze --skill unmaze --agent claude-code</code></pre>
+      </div>
+
+      <div class="unmaze-install-option">
+        <div class="unmaze-install-label-row">
+          <span class="unmaze-install-label">Team leads: enable once in .claude/settings.json</span>
+          <span class="unmaze-copy">
+            <button type="button" class="unmaze-copy-btn" command="--copy" commandfor="unmaze-cmd-team" data-copy-kind="team" aria-label="Copy team repository settings JSON">{COPY_ICON_HTML}</button>
+            <span class="unmaze-copy-tip" role="status"></span>
+          </span>
+        </div>
+        <pre class="unmaze-install-pre"><code id="unmaze-cmd-team">{{
+  "extraKnownMarketplaces": {{
+    "unmaze-marketplace": {{
+      "source": {{ "source": "github", "repo": "t10ko/unmaze" }},
+      "autoUpdate": true
+    }}
+  }},
+  "enabledPlugins": {{
+    "unmaze@unmaze-marketplace": true
+  }}
+}}</code></pre>
+      </div>
+
+      <div class="unmaze-install-foot">
+        <span>Then run <code>/unmaze --staged</code> or <code>/unmaze &lt;pr-url&gt;</code>.</span>
+        <span>
+          <a href="{HOMEPAGE_REPO}#install-in-30-seconds" target="_blank" rel="noopener noreferrer" data-demo-event="click-readme-install">Full README ↗</a>
+          &nbsp;·&nbsp;
+          <a href="{FEEDBACK_URL}" target="_blank" rel="noopener noreferrer" data-demo-event="click-feedback">Feedback ↗</a>
+        </span>
+      </div>
+    </div>
+  </dialog>
+"""
+
+DEMO_INTERACTION_JS = """
+  <script>
+  (() => {
+    const timers = new WeakMap();
+    const sentOnce = new Set();
+    let lastMessage = "";
+
+    function track(path, title) {
+      if (window.goatcounter && typeof window.goatcounter.count === "function") {
+        try {
+          window.goatcounter.count({ path, title: title || path, event: true });
+        } catch (_) {
+          // Ignore analytics errors so demo interaction is never affected.
+        }
+      }
+    }
+
+    function trackOnce(key, path, title) {
+      if (sentOnce.has(key)) return;
+      sentOnce.add(key);
+      track(path, title);
+    }
+
+    function legacyCopy(text) {
+      const previousFocus = document.activeElement;
+      const field = Object.assign(document.createElement("textarea"), { value: text });
+      field.setAttribute("readonly", "");
+      field.style.cssText = "position:fixed;inset-block-start:0;opacity:0";
+      document.body.append(field);
+      field.select();
+      try {
+        return document.execCommand("copy");
+      } finally {
+        field.remove();
+        if (previousFocus && typeof previousFocus.focus === "function") {
+          previousFocus.focus({ preventScroll: true });
+        }
+      }
+    }
+
+    function report(button, ok) {
+      const tip = button.nextElementSibling;
+      clearTimeout(timers.get(button));
+      button.removeAttribute("data-copied");
+      button.removeAttribute("data-failed");
+      let message = ok ? "Copied" : "Copy failed";
+      if (message === lastMessage) message += "\\u00A0";
+      lastMessage = message;
+      if (tip) tip.textContent = "";
+      void button.offsetWidth;
+      button.setAttribute(ok ? "data-copied" : "data-failed", "");
+      requestAnimationFrame(() => {
+        if (tip) tip.textContent = message;
+      });
+      timers.set(button, setTimeout(() => {
+        button.removeAttribute("data-copied");
+        button.removeAttribute("data-failed");
+        if (tip) tip.textContent = "";
+      }, 2000));
+    }
+
+    async function copyTarget(button, target) {
+      const text = target.matches("input, textarea") ? target.value : target.innerText.trim();
+      if (!text) return;
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(text);
+        } else if (!legacyCopy(text)) {
+          throw new Error("Copy failed");
+        }
+        report(button, true);
+        const kind = button.getAttribute("data-copy-kind") || "unknown";
+        track("demo/copy-install/" + kind, "Copy install (" + kind + ")");
+      } catch {
+        try {
+          if (legacyCopy(text)) {
+            report(button, true);
+            const kind = button.getAttribute("data-copy-kind") || "unknown";
+            track("demo/copy-install/" + kind, "Copy install (" + kind + ")");
+            return;
+          }
+        } catch (_) {}
+        report(button, false);
+      }
+    }
+
+    const dialog = document.getElementById("unmaze-install-dialog");
+
+    if ("CommandEvent" in window) {
+      document.addEventListener("command", (event) => {
+        if (event.command === "--copy" && event.source && event.target) {
+          copyTarget(event.source, event.target);
+        }
+      }, true);
+    } else {
+      document.addEventListener("click", (event) => {
+        if (event.defaultPrevented) return;
+        const button = event.target.closest('button[command="--copy"]');
+        if (!button) return;
+        const target = document.getElementById(button.getAttribute("commandfor") || "");
+        if (target) copyTarget(button, target);
+      });
+    }
+
+    if (!("commandForElement" in HTMLButtonElement.prototype)) {
+      document.addEventListener("click", (event) => {
+        if (event.defaultPrevented) return;
+        const button = event.target.closest("button[commandfor][command]");
+        if (!button) return;
+        const cmd = button.getAttribute("command");
+        const target = document.getElementById(button.getAttribute("commandfor") || "");
+        if (!target || target.tagName !== "DIALOG") return;
+        if (cmd === "show-modal" && !target.open) target.showModal();
+        else if (cmd === "close" && target.open) target.close();
+      });
+    }
+
+    if (dialog) {
+      dialog.addEventListener("click", (event) => {
+        if (event.target === dialog) dialog.close();
+      });
+      const openBtn = document.querySelector('button[commandfor="unmaze-install-dialog"][command="show-modal"]');
+      if (openBtn) {
+        openBtn.addEventListener("click", () => track("demo/install-open", "Open install dialog"));
+      }
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("install") === "1" && !dialog.open) {
+        try {
+          dialog.showModal();
+          trackOnce("install-param", "demo/install-open/from-guide", "Open install dialog from guide link");
+        } catch (_) {}
+      }
+    }
+
+    document.addEventListener("click", (event) => {
+      const themeBtn = event.target.closest("[data-theme-choice]");
+      if (themeBtn) {
+        const choice = themeBtn.getAttribute("data-theme-choice");
+        if (choice) track("demo/theme/" + choice, "Switch theme (" + choice + ")");
+      }
+      const el = event.target.closest("[data-demo-event]");
+      if (el) {
+        const name = el.getAttribute("data-demo-event");
+        if (name) track("demo/" + name, name);
+      }
+      if (event.target.closest(".concept-link, .concept-chip")) {
+        trackOnce("concept", "demo/engage/concept", "Clicked concept term in demo");
+      }
+      const tab = event.target.closest(".arc-tab, .arc-sub-btn, .nav-btn");
+      if (tab) {
+        const txt = (tab.textContent || "").toLowerCase();
+        if (txt.includes("tested end to end") || txt.includes("before vs after")) {
+          trackOnce("e2e", "demo/engage/e2e", "Opened E2E section in demo");
+        } else {
+          trackOnce("step", "demo/engage/step", "Navigated demo step");
+        }
+      }
+    });
+  })();
+  </script>
 """
 
 
@@ -124,8 +518,36 @@ def run_py(script: str, args: list[str]) -> None:
         raise RuntimeError(f"{script} failed ({res.returncode}):\n{res.stdout}\n{res.stderr}")
 
 
-def decorate_demo_html(html: str, active_id: str, prefix: str) -> str:
+def build_analytics_tags(goatcounter: str | None, cf_beacon: str | None) -> str:
+    tags: list[str] = []
+    if goatcounter:
+        endpoint = goatcounter.strip()
+        if endpoint and not endpoint.startswith("http"):
+            endpoint = f"https://{endpoint}.goatcounter.com/count"
+        if endpoint:
+            safe_ep = html_lib.escape(endpoint, quote=True)
+            tags.append(
+                f'  <script data-goatcounter="{safe_ep}" async src="https://gc.zgo.at/count.js"></script>\n'
+            )
+    if cf_beacon and cf_beacon.strip():
+        safe_tok = html_lib.escape(cf_beacon.strip(), quote=True)
+        tags.append(
+            f'  <script defer src="https://static.cloudflareinsights.com/beacon.min.js" '
+            f'data-cf-beacon=\'{{"token": "{safe_tok}"}}\'></script>\n'
+        )
+    return "".join(tags)
+
+
+def decorate_demo_html(
+    html: str,
+    active_id: str,
+    prefix: str,
+    *,
+    goatcounter: str | None = None,
+    cf_beacon: str | None = None,
+) -> str:
     active = next(d for d in DEMOS if d["id"] == active_id)
+    analytics_tags = build_analytics_tags(goatcounter, cf_beacon)
     og_meta = (
         f'  <meta name="description" content="{active["og_desc"]}">\n'
         f'  <meta property="og:type" content="website">\n'
@@ -137,6 +559,7 @@ def decorate_demo_html(html: str, active_id: str, prefix: str) -> str:
         f'  <meta name="twitter:description" content="{active["og_desc"]}">\n'
         f'  <meta name="twitter:image" content="{SITE_ORIGIN}/og-preview.png">\n'
         f"  <style>{DEMO_BAR_CSS}</style>\n"
+        f"{analytics_tags}"
         "</head>"
     )
     links = []
@@ -144,7 +567,9 @@ def decorate_demo_html(html: str, active_id: str, prefix: str) -> str:
         href = f"{prefix}{demo['path']}" if demo["path"] else (prefix or "./")
         cls = "unmaze-demo-pill is-current" if demo["id"] == active_id else "unmaze-demo-pill"
         aria = ' aria-current="page"' if demo["id"] == active_id else ""
-        links.append(f'<a class="{cls}" href="{href}"{aria}>{demo["label"]}</a>')
+        links.append(
+            f'<a class="{cls}" href="{href}"{aria} data-demo-event="switch/{demo["id"]}">{demo["label"]}</a>'
+        )
     bar = (
         "<body>\n"
         '  <nav class="unmaze-demo-bar" aria-label="unmaze live demos">\n'
@@ -153,23 +578,34 @@ def decorate_demo_html(html: str, active_id: str, prefix: str) -> str:
         f'      {"".join(links)}\n'
         "    </div>\n"
         '    <div class="unmaze-demo-bar-right">\n'
-        f'      <a class="unmaze-demo-gh" href="{HOMEPAGE_REPO}" target="_blank" rel="noopener noreferrer">GitHub</a>\n'
-        f'      <a class="unmaze-demo-cta" href="{HOMEPAGE_REPO}#install-in-30-seconds" target="_blank" rel="noopener noreferrer">Install for Claude Code →</a>\n'
+        f'      <a class="unmaze-demo-gh" href="{HOMEPAGE_REPO}" target="_blank" rel="noopener noreferrer" data-demo-event="click-github">GitHub</a>\n'
+        '      <button type="button" class="unmaze-demo-cta" commandfor="unmaze-install-dialog" command="show-modal">Install for Claude Code →</button>\n'
         "    </div>\n"
         "  </nav>"
     )
-    if "</head>" not in html or "<body>" not in html:
+    if "</head>" not in html or "<body>" not in html or "</body>" not in html:
         raise RuntimeError(f"Unexpected board HTML structure for demo `{active_id}`.")
-    return html.replace("</head>", og_meta, 1).replace("<body>", bar, 1)
+    return (
+        html.replace("</head>", og_meta, 1)
+        .replace("<body>", bar, 1)
+        .replace("</body>", f"{INSTALL_DIALOG_HTML}{DEMO_INTERACTION_JS}\n</body>", 1)
+    )
 
 
-def build_site(out_dir: Path) -> None:
+def build_site(
+    out_dir: Path,
+    *,
+    goatcounter: str | None = None,
+    cf_beacon: str | None = None,
+) -> None:
     if out_dir.exists():
         shutil.rmtree(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / ".nojekyll").write_text("", encoding="utf-8")
 
-    preview_src = ASSETS_DIR / "overview-this-pr.png"
+    preview_src = ASSETS_DIR / "og-preview.png"
+    if not preview_src.is_file():
+        preview_src = ASSETS_DIR / "overview-this-pr.png"
     if preview_src.is_file():
         shutil.copy2(preview_src, out_dir / "og-preview.png")
 
@@ -202,7 +638,13 @@ def build_site(out_dir: Path) -> None:
             ],
         )
         (out_dir / "index.html").write_text(
-            decorate_demo_html(fs_raw.read_text(encoding="utf-8"), "free-shipping", "./"),
+            decorate_demo_html(
+                fs_raw.read_text(encoding="utf-8"),
+                "free-shipping",
+                "./",
+                goatcounter=goatcounter,
+                cf_beacon=cf_beacon,
+            ),
             encoding="utf-8",
         )
 
@@ -221,7 +663,13 @@ def build_site(out_dir: Path) -> None:
         hono_out = out_dir / "hono-pr-5693"
         hono_out.mkdir(parents=True, exist_ok=True)
         (hono_out / "index.html").write_text(
-            decorate_demo_html(hono_raw.read_text(encoding="utf-8"), "hono-pr-5693", "../"),
+            decorate_demo_html(
+                hono_raw.read_text(encoding="utf-8"),
+                "hono-pr-5693",
+                "../",
+                goatcounter=goatcounter,
+                cf_beacon=cf_beacon,
+            ),
             encoding="utf-8",
         )
 
@@ -251,7 +699,13 @@ def build_site(out_dir: Path) -> None:
         pay_out = out_dir / "payments"
         pay_out.mkdir(parents=True, exist_ok=True)
         (pay_out / "index.html").write_text(
-            decorate_demo_html(pay_raw.read_text(encoding="utf-8"), "payments", "../"),
+            decorate_demo_html(
+                pay_raw.read_text(encoding="utf-8"),
+                "payments",
+                "../",
+                goatcounter=goatcounter,
+                cf_beacon=cf_beacon,
+            ),
             encoding="utf-8",
         )
 
@@ -259,9 +713,19 @@ def build_site(out_dir: Path) -> None:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Build the static GitHub Pages live demo site.")
     parser.add_argument("--out-dir", default="_site", help="Directory to write the static site into")
+    parser.add_argument(
+        "--goatcounter",
+        default=os.environ.get("UNMAZE_GOATCOUNTER", ""),
+        help="Optional GoatCounter site code or full count endpoint (public demo site only)",
+    )
+    parser.add_argument(
+        "--cf-beacon",
+        default=os.environ.get("UNMAZE_CF_BEACON", ""),
+        help="Optional Cloudflare Web Analytics beacon token (public demo site only)",
+    )
     args = parser.parse_args(argv)
     out_dir = Path(args.out_dir).resolve()
-    build_site(out_dir)
+    build_site(out_dir, goatcounter=args.goatcounter or None, cf_beacon=args.cf_beacon or None)
     print(f"✓ Live demo site written to: {out_dir}")
     return 0
 

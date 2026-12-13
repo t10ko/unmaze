@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.19.0 — Visual signature, three switchable themes, and shareable board URLs
+
+Every review guide now carries an unmistakable `unmaze` identity—replacing legacy GitHub Dark colors—while remembering each reviewer's preferred theme across different boards and preserving deep links across reloads.
+
+- **Three switchable reviewer themes:** Switch between **Obsidian** (default warm dark with amber thread), **Carbon** (precision dark with cyan-teal path), and **Paper** (warm light editorial with vermilion thread) from the top bar. The choice is saved globally in browser `localStorage` (`unmaze-theme`), applied before first paint with zero flash, and synced across tabs and future boards on the same origin.
+- **Solved-maze brand mark, favicon, and reading thread:** Added the geometric solved-maze emblem beside the wordmark (matching each theme's accent), embedded it as every board's inline SVG favicon, and connected sidebar chapters and steps along a vertical reading-progress thread.
+- **URL hash state & overview visual gallery:** Deep-link directly to any step, gallery slide, area filter, E2E check, before/after comparison, or approvals panel (`url-state.js`), with interactive overview visual galleries that jump straight to the matching step.
+- **Upgraded live demo site & zero-spy attribution:** Added an inline one-click copy-install dialog (Claude Code plugin, `npx skills`, and team `.claude/settings.json`), optional cookie-free analytics flags (`--goatcounter` / `--cf-beacon`) for the public demo site only, a Warm Obsidian + Amber `og-preview.png` share card, and plain clickable `Made with unmaze` links routed cleanly to the live demo.
+- **2026 README positioning & feedback form:** Reframed copy for any medium or large AI-written change nobody typed by hand, added 2026 research proof (Anthropic, LinearB, Microsoft Research & CMU), a three-role quick-start table, and a GitHub feedback issue form.
+
 ## 0.18.0 — Faster E2E reruns
 
 `/unmaze:e2e --rerun` pays only for what the new commits can change, and proves it the same way: the same plan, the same results file, a GIF for every browser step.

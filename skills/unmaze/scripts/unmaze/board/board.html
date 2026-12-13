@@ -1,9 +1,22 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="obsidian">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="color-scheme" content="dark">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230e0d0b'/%3E%3Cpath d='M7 15V9a2 2 0 0 1 2-2h9M14 25h9a2 2 0 0 0 2-2v-6M13 7v5M19 25v-5' fill='none' stroke='%23f3efe8' stroke-opacity='.34' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M7 21h6v-5h6v-5h6' fill='none' stroke='%23e6a23c' stroke-width='2.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='25' cy='11' r='2.3' fill='%23e6a23c'/%3E%3C/svg%3E">
+  <script>
+    (() => {
+      try {
+        const t = localStorage.getItem("unmaze-theme");
+        if (t === "obsidian" || t === "carbon" || t === "paper") {
+          document.documentElement.dataset.theme = t;
+          const m = document.querySelector('meta[name="color-scheme"]');
+          if (m) m.content = t === "paper" ? "light" : "dark";
+        }
+      } catch (_) {}
+    })();
+  </script>
   <title>${title} — unmaze</title>
   <style>
 ${styles}
@@ -13,10 +26,15 @@ ${styles}
   <header class="app-topbar">
     <div class="topbar-left">
       <button type="button" id="rail-toggle" class="icon-btn" aria-expanded="true" aria-label="Toggle chapter sidebar">◧ Sidebar</button>
-      <a class="arc-brand" href="${homepage}" target="_blank" rel="noopener noreferrer" title="Made with unmaze. Open the project on GitHub">unmaze</a>
+      <a class="arc-brand" href="${guide_url}" target="_blank" rel="noopener noreferrer" title="Made with unmaze — open live demo and install guide"><svg class="arc-brand-mark" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11V5.5A1.5 1.5 0 0 1 5.5 4H14M10 20H18.5A1.5 1.5 0 0 0 20 18.5V13M9.5 4V8.5M14.5 20V15.5" stroke="currentColor" stroke-opacity="0.34" stroke-width="1.9"/><path d="M4 17H9.5V12H14.5V7H20" stroke="var(--accent)" stroke-width="2.4"/><circle cx="20" cy="7" r="2" fill="var(--accent)"/></svg><span>unmaze</span></a>
       ${scope_filter}
     </div>
     <div class="topbar-right">
+      <div class="theme-switcher" role="group" aria-label="Color theme">
+        <button type="button" class="theme-btn" data-theme-choice="obsidian" aria-pressed="true" aria-label="Obsidian theme (warm dark)" title="Obsidian — warm dark with amber thread"><span class="theme-dot theme-dot-obsidian" aria-hidden="true"></span></button>
+        <button type="button" class="theme-btn" data-theme-choice="carbon" aria-pressed="false" aria-label="Carbon theme (precision dark)" title="Carbon — precision dark with cyan-teal path"><span class="theme-dot theme-dot-carbon" aria-hidden="true"></span></button>
+        <button type="button" class="theme-btn" data-theme-choice="paper" aria-pressed="false" aria-label="Paper theme (warm light)" title="Paper — warm light with vermilion thread"><span class="theme-dot theme-dot-paper" aria-hidden="true"></span></button>
+      </div>
       ${appr_chip_html}
       ${github_header}
       ${ticket_topbar_html}
@@ -34,7 +52,7 @@ ${styles}
 
       <footer class="foot-hint">
         Shortcuts: <code>[</code> / <code>]</code> prev/next enabled step · Filter by area in the top bar · Click any <code>concept ?</code> for a repo primer
-        <p class="foot-credit">Made with <a href="${homepage}" target="_blank" rel="noopener noreferrer">unmaze</a>, ${pitch} · <a href="${homepage}#install-in-30-seconds" target="_blank" rel="noopener noreferrer">Install for Claude Code →</a></p>
+        <p class="foot-credit">Made with <a href="${guide_url}" target="_blank" rel="noopener noreferrer">unmaze</a>, ${pitch} · <a href="${guide_install_url}" target="_blank" rel="noopener noreferrer">Install for Claude Code →</a></p>
       </footer>
     </div>
   </div>

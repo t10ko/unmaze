@@ -149,7 +149,9 @@ from unmaze.board.scope_filter.areas import (
 )
 from unmaze.board.visuals.panel import (
     GALLERY_MIN_VISUALS,
+    OVERVIEW_GALLERY_MIN_VISUALS,
     render_annotations_svg,
+    render_overview_visuals_html,
     render_visuals_block_html,
 )
 

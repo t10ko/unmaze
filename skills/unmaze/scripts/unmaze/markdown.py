@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from unmaze import UNMAZE_HOMEPAGE, UNMAZE_PITCH
+from unmaze import UNMAZE_MD_URL, UNMAZE_PITCH, UNMAZE_PR_BLURB_URL
 from unmaze.board.e2e import panel as e2e_panel
 from unmaze.board.github import panel as github_panel
 from unmaze.markup import safe_http_url
@@ -142,7 +142,7 @@ def build_markdown_summary(
 
     lines.extend(github_panel.render_github_markdown(github_cfg))
 
-    lines.extend(["", "---", "", f"<sub>Made with [unmaze]({UNMAZE_HOMEPAGE}), {UNMAZE_PITCH}.</sub>"])
+    lines.extend(["", "---", "", f"<sub>Made with [unmaze]({UNMAZE_MD_URL}), {UNMAZE_PITCH}.</sub>"])
 
     return "\n".join(strip_concept_markup(line) for line in lines) + "\n"
 
@@ -199,6 +199,6 @@ def build_pr_share_blurb(
 
     lines.extend([
         "",
-        f"<sub>Made with [unmaze]({UNMAZE_HOMEPAGE}) — interactive code review guides for Claude Code.</sub>",
+        f"<sub>Made with [unmaze]({UNMAZE_PR_BLURB_URL}) — interactive code review guides for Claude Code.</sub>",
     ])
     return "\n".join(strip_concept_markup(line) for line in lines) + "\n"

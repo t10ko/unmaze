@@ -51,12 +51,8 @@
 
 .scope-trigger-btn.is-filtered .scope-trigger-badge {
   background: var(--accent);
-  color: #ffffff;
+  color: var(--accent-ink);
   border-color: var(--accent);
-}
-
-.scope-trigger-btn.is-filtered .scope-trigger-badge {
-  color: #0b0f16;
 }
 
 .scope-reset-btn {
@@ -259,15 +255,11 @@
   border: 1.75px solid var(--muted);
   border-radius: 4px;
   background: var(--surface);
-  color: #ffffff;
+  color: var(--accent-ink);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-}
-
-.cb-box {
-  color: #0b0f16;
 }
 
 .cb-svg { display: none; }

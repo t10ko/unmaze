@@ -2,17 +2,33 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any
 
 from unmaze.board.assets import render_template
 from unmaze.board.concepts.prose import fmt_prose
 from unmaze.board.diagram.panel import render_diagram_html
-from unmaze.board.visuals.panel import render_visuals_block_html
+from unmaze.board.visuals.panel import render_overview_visuals_html
 from unmaze.markup import esc
 from unmaze.plan.concepts import strip_concept_markup
 from unmaze.plan.overview import MAX_FOOTPRINT_ROWS, VALID_LINK_KINDS, build_change_footprint
 from unmaze.plan.schema import VALID_LAYERS
+
+_INLINE_CODE_RE = re.compile(r"`([^`\n]+)`")
+
+
+def _fmt_plain_inline_code(text: str) -> str:
+    """Escape text and render `code` spans without interactive links (safe inside buttons)."""
+    clean = strip_concept_markup(text)
+    out: list[str] = []
+    pos = 0
+    for m in _INLINE_CODE_RE.finditer(clean):
+        out.append(esc(clean[pos : m.start()]))
+        out.append(f'<code class="ov-chip-code">{esc(m.group(1))}</code>')
+        pos = m.end()
+    out.append(esc(clean[pos:]))
+    return "".join(out)
 
 
 def render_source_links_html(links: list[dict[str, str]]) -> str:
@@ -32,21 +48,23 @@ def _fmt_count(n: int) -> str:
     return f"{n:,}"
 
 
-def render_footprint_html(rows: list[dict[str, Any]], concept_lookup: dict[str, str]) -> str:
-    if not rows:
-        return ""
-    shown = rows[:MAX_FOOTPRINT_ROWS]
-    hidden = rows[MAX_FOOTPRINT_ROWS:]
+def _render_footprint_rows(rows: list[dict[str, Any]], concept_lookup: dict[str, str]) -> str:
     body: list[str] = []
-    for row in shown:
+    for row in rows:
         n_files = len(row["files"])
         label_html = f'<span class="fp-label">{esc(row["label"])}</span>' if row["label"] else ""
         if row["change"]:
             change_html = f"<span>{fmt_prose(row['change'], concept_lookup)}</span>"
         else:
             names = [p.rsplit("/", 1)[-1] for p in row["files"]]
-            more = f" +{len(names) - 3} more" if len(names) > 3 else ""
-            change_html = f'<span class="fp-files">{esc(", ".join(names[:3]))}{esc(more)}</span>'
+            if len(names) > 3:
+                all_names = ", ".join(names)
+                change_html = (
+                    f'<span class="fp-files" title="{esc(all_names)}">'
+                    f'{esc(", ".join(names[:3]))} +{len(names) - 3} more</span>'
+                )
+            else:
+                change_html = f'<span class="fp-files">{esc(", ".join(names))}</span>'
         entry_html = (
             '<span class="fp-entries">'
             + "".join(f'<code class="inline-code">{esc(e)}</code>' for e in row["entry_points"])
@@ -63,18 +81,33 @@ def render_footprint_html(rows: list[dict[str, Any]], concept_lookup: dict[str, 
             f'<span class="stat-del">−{_fmt_count(row["deletions"])}</span></span></td>'
             f"</tr>"
         )
+    return "".join(body)
+
+
+def render_footprint_html(rows: list[dict[str, Any]], concept_lookup: dict[str, str]) -> str:
+    if not rows:
+        return ""
+    shown = rows[:MAX_FOOTPRINT_ROWS]
+    hidden = rows[MAX_FOOTPRINT_ROWS:]
+    table_head = '<thead><tr><th scope="col">Part</th><th scope="col">What changed</th><th scope="col">Size</th></tr></thead>'
+    more_html = ""
     if hidden:
         hidden_files = sum(len(r["files"]) for r in hidden)
-        body.append(
-            f'<tr><td colspan="3" class="fp-more">…and {len(hidden)} more parts '
-            f"({hidden_files} file{'s' if hidden_files != 1 else ''})</td></tr>"
+        part_word = "part" if len(hidden) == 1 else "parts"
+        file_word = "file" if hidden_files == 1 else "files"
+        more_html = (
+            f'<details class="fp-more-details">'
+            f'<summary class="fp-more-summary">Show {len(hidden)} more {part_word} ({hidden_files} {file_word})</summary>'
+            f'<div class="table-wrap fp-more-wrap"><table class="mod-table footprint-table">'
+            f'{table_head}<tbody>{_render_footprint_rows(hidden, concept_lookup)}</tbody></table></div>'
+            f"</details>"
         )
     return (
         f'<div class="this-pr-section">'
         f'<h3 class="block-heading">What this PR touches</h3>'
         f'<div class="table-wrap"><table class="mod-table footprint-table">'
-        f'<thead><tr><th scope="col">Part</th><th scope="col">What changed</th><th scope="col">Size</th></tr></thead>'
-        f'<tbody>{"".join(body)}</tbody></table></div></div>'
+        f'{table_head}<tbody>{_render_footprint_rows(shown, concept_lookup)}</tbody></table></div>'
+        f"{more_html}</div>"
     )
 
 
@@ -128,9 +161,85 @@ def render_this_pr_block_html(
     )
 
 
+def _render_overview_outline_html(
+    plan: dict[str, Any],
+    concept_lookup: dict[str, str],
+    step_index_by_id: dict[str, int],
+    mech_idx: int | None,
+) -> str:
+    steps = plan.get("steps") or []
+    chapters = plan.get("chapters") or []
+    mech_groups = (plan.get("mechanical") or {}).get("groups") or []
+    if not steps:
+        return ""
+    step_by_id = {st["id"]: st for st in steps}
+    rows: list[str] = []
+
+    if chapters:
+        col1_head, col2_head = "Chapter", "What's inside"
+        for c_idx, ch in enumerate(chapters, start=1):
+            first_p = step_index_by_id[ch["step_ids"][0]]
+            ch_sum = str(ch.get("summary") or "").strip()
+            sum_html = f'<p class="ov-ch-summary">{fmt_prose(ch_sum, concept_lookup)}</p>' if ch_sum else ""
+            chips: list[str] = []
+            for sid in ch["step_ids"]:
+                p_idx = step_index_by_id[sid]
+                st = step_by_id[sid]
+                st_tip = strip_concept_markup(str(st.get("explanation") or st.get("why_now") or "").strip())
+                tip_attr = f' title="{esc(st_tip)}"' if st_tip else ""
+                chips.append(
+                    f'<button type="button" class="ov-step-chip" data-overview-step="{p_idx}" '
+                    f'data-goto-index="{p_idx}"{tip_attr}>'
+                    f'<span class="ov-step-num">{p_idx}</span>'
+                    f'<span>{_fmt_plain_inline_code(st["title"])}</span></button>'
+                )
+            chips_html = f'<div class="ov-step-chips">{"".join(chips)}</div>' if chips else ""
+            rows.append(
+                f'<tr data-overview-chapter="{esc(ch["id"])}">'
+                f'<td class="ov-outline-lead"><button type="button" class="inline-jump" '
+                f'data-goto-chapter="{esc(ch["id"])}" data-goto-index="{first_p}">'
+                f'Chapter {c_idx} · {esc(strip_concept_markup(ch["title"]))} →</button></td>'
+                f'<td class="ov-outline-detail">{sum_html}{chips_html}</td>'
+                f"</tr>"
+            )
+    else:
+        col1_head, col2_head = "Step", "What changed"
+        for idx, st in enumerate(steps, start=1):
+            lead = str(st.get("explanation") or st.get("why_now") or VALID_LAYERS[st["layer"]]["label"]).strip()
+            rows.append(
+                f'<tr data-overview-step-row="{idx}">'
+                f'<td class="ov-outline-lead"><button type="button" class="inline-jump" '
+                f'data-overview-step="{idx}" data-goto-index="{idx}">'
+                f'Step {idx} · {_fmt_plain_inline_code(st["title"])} →</button></td>'
+                f'<td class="ov-outline-detail">{fmt_prose(lead, concept_lookup)}</td>'
+                f"</tr>"
+            )
+
+    if mech_groups and mech_idx is not None:
+        mech_slice_count = sum(len(g.get("_slices") or []) for g in mech_groups)
+        titles = " · ".join(esc(str(g.get("title") or "Boilerplate")) for g in mech_groups)
+        rows.append(
+            f'<tr class="ov-appendix-row" data-overview-step-row="{mech_idx}">'
+            f'<td class="ov-outline-lead"><button type="button" class="inline-jump ov-appendix-jump" '
+            f'data-overview-step="{mech_idx}" data-goto-index="{mech_idx}">'
+            f'Appendix ({mech_slice_count}) →</button></td>'
+            f'<td class="ov-outline-detail"><span class="ov-appendix-list">{titles}</span></td>'
+            f"</tr>"
+        )
+
+    return (
+        f'<div class="ov-outline-section">'
+        f'<h3 class="block-heading ov-outline-heading">What\'s in this review</h3>'
+        f'<div class="table-wrap"><table class="mod-table ov-outline-table">'
+        f'<thead><tr><th scope="col">{col1_head}</th><th scope="col">{col2_head}</th></tr></thead>'
+        f'<tbody>{"".join(rows)}</tbody></table></div></div>'
+    )
+
+
 def render_overview_panel(
     manifest: dict, plan: dict, asset_dirs: list[Path], concept_lookup: dict[str, str],
     step_index_by_id: dict[str, int], e2e_pill_html: str, all_links: list[dict],
+    step_title_by_id: dict[str, str] | None = None, mech_idx: int | None = None,
 ) -> str:
     overview = plan["overview"]
     stats = manifest["stats"]
@@ -138,14 +247,17 @@ def render_overview_panel(
     total_main_steps = len(steps)
     chapters = plan.get("chapters") or []
     concepts = plan.get("concepts") or []
+    step_titles = step_title_by_id or {
+        st["id"]: f"Step {idx}: {strip_concept_markup(st['title'])}"
+        for idx, st in enumerate(steps, start=1)
+    }
     global_ctx = str(overview.get("global_context") or "").strip()
     global_ctx_p = f'<p class="lead-subtle">{fmt_prose(global_ctx, concept_lookup)}</p>' if global_ctx else ""
-    overview_visuals_html = render_visuals_block_html(
-        overview.get("visuals"),
+    overview_visuals_html = render_overview_visuals_html(
+        plan,
         search_dirs=asset_dirs,
         concept_lookup=concept_lookup,
-        eager=True,
-        block_id="overview",
+        step_titles=step_titles,
     )
     source_links_html = render_source_links_html([lk for lk in all_links if lk["kind"] != "ticket"])
     overview["_diagram_html"] = render_diagram_html(overview.get("_diagram"), manifest)
@@ -169,23 +281,9 @@ def render_overview_panel(
             f'<div class="concept-chip-row">{c_btns}</div></div>'
         )
 
-    chapters_preview_html = ""
-    if chapters:
-        ch_rows = []
-        for c_idx, ch in enumerate(chapters, start=1):
-            first_p = step_index_by_id[ch["step_ids"][0]]
-            ch_sum = str(ch.get("summary") or f"{len(ch['step_ids'])} steps").strip()
-            ch_rows.append(
-                f'<tr data-overview-chapter="{esc(ch["id"])}">'
-                f'<td><button type="button" class="inline-jump" data-goto-chapter="{esc(ch["id"])}" data-goto-index="{first_p}">Chapter {c_idx} · {esc(strip_concept_markup(ch["title"]))} →</button></td>'
-                f"<td>{fmt_prose(ch_sum, concept_lookup)}</td>"
-                f"</tr>"
-            )
-        chapters_preview_html = (
-            f'<div class="table-wrap"><table class="mod-table">'
-            f'<thead><tr><th scope="col">Chapter</th><th scope="col">What We Do Here</th></tr></thead>'
-            f'<tbody>{"".join(ch_rows)}</tbody></table></div>'
-        )
+    chapters_preview_html = _render_overview_outline_html(
+        plan, concept_lookup, step_index_by_id, mech_idx
+    )
 
     first_btn_label = (
         f"Start Chapter 1: {esc(strip_concept_markup(chapters[0]['title']))} →"

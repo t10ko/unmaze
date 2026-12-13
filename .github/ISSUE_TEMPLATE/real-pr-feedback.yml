@@ -1,0 +1,55 @@
+name: Real PR Feedback
+description: Tried unmaze on a real pull request or branch? Tell us what worked and what felt slow, costly, or broken.
+title: "[Feedback] "
+labels: ["feedback"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for trying **unmaze** on real code! Even a two-line note helps us fix friction and decide what to build next.
+  - type: dropdown
+    id: role
+    attributes:
+      label: How were you using unmaze?
+      options:
+        - Self-reviewing my own branch before opening a PR
+        - Reviewing someone else's PR
+        - Testing it for my team as a lead / manager
+        - Reviewing or submitting an open-source PR
+    validations:
+      required: true
+  - type: dropdown
+    id: pr_size
+    attributes:
+      label: Roughly how big was the change?
+      options:
+        - Small (< 150 lines)
+        - Medium (150–600 lines)
+        - Large (600–1,500 lines)
+        - Huge (1,500+ lines)
+    validations:
+      required: true
+  - type: textarea
+    id: worked
+    attributes:
+      label: What worked well or surprised you?
+      placeholder: e.g. Build-order steps made it easy to spot a subtle edge case, or clickable terms saved time...
+    validations:
+      required: false
+  - type: textarea
+    id: friction
+    attributes:
+      label: What felt slow, confusing, costly, or broken?
+      placeholder: e.g. Setup step took too long, sharing on claude.ai was awkward, missed an editor/workflow, ran into an error...
+    validations:
+      required: true
+  - type: dropdown
+    id: reuse
+    attributes:
+      label: Would you run it again on your next medium or large PR?
+      options:
+        - Yes, definitely
+        - Maybe, if the friction above is fixed
+        - Probably not
+    validations:
+      required: false

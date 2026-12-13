@@ -9,8 +9,8 @@ from unmaze.images import resolve_visual_asset
 from unmaze.plan.schema import VALID_ANNOTATION_KINDS, VALID_VISUAL_ROLES
 
 
-# Overview shows the whole feature in one hero screenshot; step-specific crops live in their steps.
-MAX_OVERVIEW_VISUALS = 3
+# Overview can hold a visual tour slider of the main screens and states this PR changes.
+MAX_OVERVIEW_VISUALS = 8
 
 
 def validate_visuals_list(
@@ -43,6 +43,10 @@ def validate_visuals_list(
             )
         if vis.get("label") is not None and not isinstance(vis.get("label"), str):
             errors.append(f"`{owner_name}.visuals[{v_idx}].label` must be a short string.")
+        if vis.get("title") is not None and not isinstance(vis.get("title"), str):
+            errors.append(f"`{owner_name}.visuals[{v_idx}].title` must be a short string.")
+        if vis.get("step_id") is not None and not isinstance(vis.get("step_id"), str):
+            errors.append(f"`{owner_name}.visuals[{v_idx}].step_id` must be a step id string.")
         src_ok = True
         if has_src and search_dirs is not None:
             resolved_src, _, _ = resolve_visual_asset(vis, search_dirs=search_dirs)

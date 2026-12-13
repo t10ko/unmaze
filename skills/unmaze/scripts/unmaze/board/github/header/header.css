@@ -16,10 +16,10 @@
 }
 .gh-pill:hover { border-color: var(--text); }
 
-.gh-pill.gh-ok { border-color: currentColor; }
-.gh-pill.gh-bad { border-color: currentColor; }
-.gh-pill.gh-wait { border-color: currentColor; }
-.gh-pill.gh-merged { border-color: currentColor; }
+.gh-pill.gh-ok { color: var(--add-fg); border-color: color-mix(in oklab, var(--add-fg), transparent 45%); }
+.gh-pill.gh-bad { color: var(--del-fg); border-color: color-mix(in oklab, var(--del-fg), transparent 45%); }
+.gh-pill.gh-wait { color: var(--warn-fg); border-color: color-mix(in oklab, var(--warn-fg), transparent 45%); }
+.gh-pill.gh-merged { color: var(--tok-fn); border-color: color-mix(in oklab, var(--tok-fn), transparent 45%); }
 .gh-conn { border-style: solid; }
 .gh-conn.is-offline, .gh-conn.is-ready { color: var(--muted); font-weight: 500; }
 .gh-conn.is-live { color: var(--add-fg); }

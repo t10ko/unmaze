@@ -1,77 +1,92 @@
-:root {
-  --rail-light: #eef1f6;
-  --rail-dark: #0b0f16;
-  --bg-light: #f8f9fb;
-  --bg-dark: #11161f;
-  --surface-light: #ffffff;
-  --surface-dark: #171d28;
-  --subtle-light: #f2f4f8;
-  --subtle-dark: #1e2634;
-  --border-light: #dfe4ec;
-  --border-dark: #2c3545;
-  --text-light: #1e232a;
-  --text-dark: #e6edf5;
-  --muted-light: #5b6573;
-  --muted-dark: #8c98a9;
-  --accent-light: #0969da;
-  --accent-dark: #58a6ff;
-  --accent-soft-light: #e0effe;
-  --accent-soft-dark: #192b44;
-
-  --add-bg-light: #e6ffec;
-  --add-bg-dark: #122920;
-  --add-fg-light: #1a7f37;
-  --add-fg-dark: #3fb950;
-  --del-bg-light: #ffebe9;
-  --del-bg-dark: #30181c;
-  --del-fg-light: #cf222e;
-  --del-fg-dark: #f85149;
-
-  --warn-bg-light: #fff8c5;
-  --warn-bg-dark: #2b2413;
-  --warn-fg-light: #9a6700;
-  --warn-fg-dark: #e3b341;
-
-  --kw-light: #cf222e;
-  --kw-dark: #ff7b72;
-  --str-light: #0a3069;
-  --str-dark: #a5d6ff;
-  --cmt-light: #6e7781;
-  --cmt-dark: #8b949e;
-  --typ-light: #953800;
-  --typ-dark: #ffa657;
-  --fn-light: #8250df;
-  --fn-dark: #d2a8ff;
-  --num-light: #0550ae;
-  --num-dark: #79c0ff;
-
-  /* unmaze guides are dark only. */
+/* unmaze signature themes: Obsidian (default warm dark), Carbon (precision dark), Paper (warm light). */
+:root,
+html[data-theme="obsidian"] {
   color-scheme: dark;
-  --rail: var(--rail-dark);
-  --bg: var(--bg-dark);
-  --surface: var(--surface-dark);
-  --subtle: var(--subtle-dark);
-  --border: var(--border-dark);
-  --text: var(--text-dark);
-  --muted: var(--muted-dark);
-  --accent: var(--accent-dark);
-  --accent-soft: var(--accent-soft-dark);
-  --add-bg: var(--add-bg-dark);
-  --add-fg: var(--add-fg-dark);
-  --del-bg: var(--del-bg-dark);
-  --del-fg: var(--del-fg-dark);
-  --warn-bg: var(--warn-bg-dark);
-  --warn-fg: var(--warn-fg-dark);
-  --tok-kw: var(--kw-dark);
-  --tok-str: var(--str-dark);
-  --tok-cmt: var(--cmt-dark);
-  --tok-typ: var(--typ-dark);
-  --tok-fn: var(--fn-dark);
-  --tok-num: var(--num-dark);
-  --scroll-thumb: #6e7681;
+  --rail: #0e0d0b;
+  --bg: #141310;
+  --surface: #1b1915;
+  --subtle: #221f1a;
+  --border: rgba(244, 236, 224, 0.11);
+  --border-strong: rgba(244, 236, 224, 0.2);
+  --text: #f3efe8;
+  --muted: #9c9385;
+  --accent: #e6a23c;
+  --accent-ink: #17120a;
+  --accent-soft: rgba(230, 162, 60, 0.14);
+  --accent-line: rgba(230, 162, 60, 0.45);
+  --add-bg: rgba(63, 185, 80, 0.13);
+  --add-fg: #5ad270;
+  --del-bg: rgba(244, 112, 103, 0.14);
+  --del-fg: #f47067;
+  --warn-bg: rgba(230, 162, 60, 0.13);
+  --warn-fg: #ebb663;
+  --tok-kw: #f08876;
+  --tok-str: #93c5fd;
+  --tok-cmt: #7d7569;
+  --tok-typ: #f4b678;
+  --tok-fn: #d8b4fe;
+  --tok-num: #7dd3fc;
+  --scroll-thumb: rgba(244, 236, 224, 0.24);
   --scroll-track: transparent;
-
   scrollbar-color: var(--scroll-thumb) var(--scroll-track);
+}
+
+html[data-theme="carbon"] {
+  color-scheme: dark;
+  --rail: #090a0c;
+  --bg: #0f1115;
+  --surface: #15181e;
+  --subtle: #1b1f27;
+  --border: rgba(255, 255, 255, 0.09);
+  --border-strong: rgba(255, 255, 255, 0.18);
+  --text: #eef2f6;
+  --muted: #8892a1;
+  --accent: #2dd4bf;
+  --accent-ink: #071917;
+  --accent-soft: rgba(45, 212, 191, 0.13);
+  --accent-line: rgba(45, 212, 191, 0.48);
+  --add-bg: rgba(74, 222, 128, 0.12);
+  --add-fg: #4ade80;
+  --del-bg: rgba(248, 113, 113, 0.13);
+  --del-fg: #f87171;
+  --warn-bg: rgba(251, 191, 36, 0.12);
+  --warn-fg: #fbbf24;
+  --tok-kw: #fb7185;
+  --tok-str: #7dd3fc;
+  --tok-cmt: #6b7688;
+  --tok-typ: #fdba74;
+  --tok-fn: #c4b5fd;
+  --tok-num: #67e8f9;
+  --scroll-thumb: rgba(255, 255, 255, 0.22);
+}
+
+html[data-theme="paper"] {
+  color-scheme: light;
+  --rail: #f1ece3;
+  --bg: #faf7f2;
+  --surface: #ffffff;
+  --subtle: #f4efe6;
+  --border: rgba(34, 28, 20, 0.11);
+  --border-strong: rgba(34, 28, 20, 0.2);
+  --text: #1f1b16;
+  --muted: #6c6357;
+  --accent: #d64927;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(214, 73, 39, 0.1);
+  --accent-line: rgba(214, 73, 39, 0.42);
+  --add-bg: #e7f6ec;
+  --add-fg: #157332;
+  --del-bg: #fcebeb;
+  --del-fg: #c22727;
+  --warn-bg: #fef3dc;
+  --warn-fg: #9a5b08;
+  --tok-kw: #b91c1c;
+  --tok-str: #0f4c81;
+  --tok-cmt: #78716c;
+  --tok-typ: #9a3412;
+  --tok-fn: #6d28d9;
+  --tok-num: #0369a1;
+  --scroll-thumb: rgba(34, 28, 20, 0.24);
 }
 
 @supports not (scrollbar-color: auto) {
@@ -104,6 +119,18 @@ code, pre {
 
 html {
   scroll-padding-top: 4.2rem;
+}
+
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
 }
 
 /* Modals (<dialog> for Concept Primer & Image Zoom) */
