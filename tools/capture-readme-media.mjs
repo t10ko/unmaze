@@ -376,8 +376,8 @@ const scenes = {
     await spot(c, ".step-panel:not([hidden]) .gh-thread", { block: "start", offsetY: -80 });
     shots.push(join(OUT_DIR, "_m3.png")); await shot(c, shots[2]);
     execFileSync("magick", [
-      ...shots, "-crop", "390x844+0+0", "+repage", "-bordercolor", "#0b0f16", "-border", "14",
-      "-background", "#0b0f16", "-gravity", "north", "+append", "-resize", "1100x>", "-strip", png("mobile"),
+      ...shots, "-crop", "390x844+0+0", "+repage", "-bordercolor", "#0e0d0b", "-border", "14",
+      "-background", "#0e0d0b", "-gravity", "north", "+append", "-resize", "1100x>", "-strip", png("mobile"),
     ]);
     shots.forEach((s) => rmSync(s, { force: true }));
     console.log("  wrote mobile.png");
