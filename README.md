@@ -4,9 +4,17 @@
 
 <h1 align="center">unmaze</h1>
 
+<h3 align="center">Stop reading AI pull requests in alphabetical order.</h3>
+
 <p align="center">
-  <strong>Human code review guides for AI-written pull requests.</strong><br />
-  A free Claude Code skill that turns any medium or large pull request into a calm, step-by-step review guide.
+  A free Claude Code plugin that turns any branch or pull request into a shareable, interactive walkthrough webpage—ordered by how the code was built.
+</p>
+
+<p align="center">
+  <strong>Story &amp; deploy risks first</strong> &nbsp;·&nbsp;
+  <strong>Notes on tricky lines</strong> &nbsp;·&nbsp;
+  <strong>Clickable repo terms</strong> &nbsp;·&nbsp;
+  <strong>100% of changed lines verified</strong>
 </p>
 
 <p align="center">
