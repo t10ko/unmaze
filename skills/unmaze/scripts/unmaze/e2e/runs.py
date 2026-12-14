@@ -38,6 +38,7 @@ def status(repo: str, branch: str | None, sha: str | None = None) -> dict[str, A
         "stale": False,
         "stale_reason": None,
         "uncommitted_changes": False,
+        "has_failures": False,
         "counts": None,
     }
     if not results_path.is_file():
@@ -60,6 +61,11 @@ def status(repo: str, branch: str | None, sha: str | None = None) -> dict[str, A
         k: sum(1 for s in scenarios if isinstance(s, dict) and s.get("status") == k)
         for k in ("pass", "fail", "skipped")
     }
+    out["has_failures"] = bool(out["counts"]["fail"]) or any(
+        isinstance(s, dict)
+        and any(isinstance(st, dict) and st.get("status") == "fail" for st in (s.get("steps") or []))
+        for s in scenarios
+    )
     return out
 
 

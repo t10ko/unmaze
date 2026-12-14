@@ -128,12 +128,44 @@ python3 "<SKILL_DIR>/scripts/e2e_runs.py" check
 ```
 
 It holds the run to the plan (every planned scenario is there, with the same kind) and to its own
-claims (a passing browser step has its GIF, a passing api or job step has its response). Fix what it
-reports in `results.json` until it passes. Never change the code under test because of a FAIL or
-`skipped` result: report it, and ask before fixing anything. Then report to the user: one table of scenario, how
-tested (browser, API, job), PASS/FAIL/SKIPPED and proof (GIF or response), then the variants the
-code branches on and what was not tested end to end.
+claims (a passing browser step has its GIF, a passing api or job step has its response). Fix any
+structural issues it reports in `results.json` until it passes.
 
-`/unmaze` picks these results up on its own for the branch's review guide. If a guide is already
-published for this branch, refresh it now with these results, without running the checks again
-during that refresh.
+## Step 4 — Resolve failures before any review board
+
+A failing end-to-end check means the change is **not ready for review**. `build_artifact.py` rejects
+any `results.json` with a `fail` scenario or step, and a published board must never be refreshed
+while any scenario is failing.
+
+If any scenario failed:
+
+1. **Diagnose the root cause** before changing anything:
+   - **Clear bug in this change** (code contradicts the ticket, the user's request, or breaks old
+     behavior): fix the code yourself (and add or update unit tests when useful), rebuild or restart
+     the local app so it serves the fix, and run [the rerun flow](rerun.md) until every failing
+     check passes with fresh evidence.
+   - **Local setup or environment issue** (stale build, seed from the project notes not loaded,
+     flaky wait): fix it yourself when safe and documented in the project notes, then rerun. If it
+     needs credentials, secrets, external services or manual setup you can't do, **ask the user**
+     and wait before continuing.
+   - **Ambiguous requirement or possible wrong expectation in `scenarios.md`**: never guess and
+     never hand-edit `scenarios.md`. Ask the user whether the code should change or the current
+     behavior is intended. If the user confirms the behavior is intended, re-run Step 1 (the
+     isolated QA planner) with that clarification so `scenarios.md` updates cleanly, then rerun.
+2. **Guardrails:**
+   - Never edit `scenarios.md` yourself to weaken a step or drop a failing scenario.
+   - Never relabel a failing scenario as `skipped` to get past the failure gate (`skipped` is
+     strictly for legitimate external or unsupported environment limits where the check could not
+     run at all).
+   - Cap autonomous fix-and-rerun loops at **3 attempts per failing scenario**. If it still fails
+     (or needs a risky design decision), stop and ask the user with the exact failure evidence and
+     what you already tried.
+
+Once **zero scenarios are failing** (every scenario is `pass`, or legitimately `skipped` with a
+documented external limit), report to the user: one table of scenario, how tested (browser, API,
+job), PASS/SKIPPED and proof (GIF or response), then the variants the code branches on, any checks
+flagged as better suited to unit or component tests, and what was not tested end to end.
+
+`/unmaze` picks these passing results up on its own for the branch's review guide. Only when zero
+scenarios failed: if a guide is already published for this branch, refresh it now with these
+results, without running the checks again during that refresh.

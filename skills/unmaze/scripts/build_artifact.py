@@ -250,12 +250,13 @@ def main(argv: list[str] | None = None) -> int:
                 asset_urls = e2e_results.load_asset_urls(input_path)
             else:
                 asset_urls = {}
+            input_path = Path(args.e2e_results)
+            e2e = e2e_results.prepare(
+                results, asset_urls, manifest["meta"].get("head_sha"), inline_gifs=args.inline_gifs
+            )
         except e2e_results.E2EResultsError as exc:
             print(f"E2E results error in `{input_path}`:\n{exc}", file=sys.stderr)
             return 2
-        e2e = e2e_results.prepare(
-            results, asset_urls, manifest["meta"].get("head_sha"), inline_gifs=args.inline_gifs
-        )
     elif args.asset_urls:
         print("Warning: `--asset-urls` does nothing without `--e2e-results`.", file=sys.stderr)
 

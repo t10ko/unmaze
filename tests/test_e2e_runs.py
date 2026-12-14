@@ -61,6 +61,22 @@ class SavedRunTests(ReviewFixture):
             self.assertEqual(status["tested_sha"], head)
             self.assertFalse(status["stale"])
             self.assertEqual(status["counts"], {"pass": 1, "fail": 0, "skipped": 0})
+            self.assertFalse(status["has_failures"])
+
+            # A local run with a failed scenario still passes structural check, but warns it is not board-ready.
+            results["scenarios"][0]["status"] = "fail"
+            results["scenarios"][0]["note"] = "Banner showed the wrong amount."
+            results["scenarios"][0]["steps"][0]["status"] = "fail"
+            (folder / "results.json").write_text(json.dumps(results))
+            res = runs(repo, "check")
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertIn("0 passed, 1 failed, 0 skipped", res.stdout)
+            self.assertIn("Not ready for a review board", res.stdout)
+            self.assertTrue(json.loads(runs(repo, "status").stdout)["has_failures"])
+            results["scenarios"][0]["status"] = "pass"
+            results["scenarios"][0]["note"] = ""
+            results["scenarios"][0]["steps"][0]["status"] = "pass"
+            (folder / "results.json").write_text(json.dumps(results))
 
             # check holds the run to the plan and to its own claims.
             (folder / "scenarios.md").write_text(
@@ -142,18 +158,23 @@ class SavedRunTests(ReviewFixture):
             folder = e2e_runs.run_dir(str(repo), None)
             folder.mkdir(parents=True)
             (folder / "results.json").write_text(json.dumps({"tested_sha": first, "scenarios": [
-                {"id": "S1", "files": ["cart"]}, {"id": "S2", "files": ["admin/b.ts"]}, {"id": "S3"}]}))
+                {"id": "S1", "status": "pass", "files": ["cart"]},
+                {"id": "S2", "status": "pass", "files": ["admin/b.ts"]},
+                {"id": "S3", "status": "pass"},
+                {"id": "S4", "status": "fail", "files": ["admin/b.ts"]},
+            ]}))
             (repo / "docs").mkdir()
             (repo / "docs" / "notes.md").write_text("x\n")
             git(repo, "add", ".")
             git(repo, "commit", "-q", "-m", "docs")
             out = e2e_runs.affected(str(repo), None, first)
             self.assertTrue(out["only_tests_or_docs"])
-            self.assertEqual(out["rerun"], [])
+            self.assertEqual(out["failed"], ["S4"])
+            self.assertEqual(out["rerun"], ["S4"], "a previously failed scenario always reruns, even on docs-only changes")
             (repo / "cart" / "a.ts").write_text("2\n")
             out = e2e_runs.affected(str(repo), None, first)
             self.assertFalse(out["only_tests_or_docs"])
-            self.assertEqual(out["rerun"], ["S1", "S3"], "S3 lists no files, so it always runs")
+            self.assertEqual(out["rerun"], ["S1", "S3", "S4"], "S3 lists no files and S4 previously failed")
             self.assertEqual(out["keep"], ["S2"])
 
     E2E_PLAN = """## Scenarios
@@ -188,6 +209,9 @@ class SavedRunTests(ReviewFixture):
 
 ## Variants the code branches on
 - none
+
+## Better suited to unit or component tests
+- Exact threshold math — already covered in tests/shipping.test.ts
 """
 
     def _e2e_runs_module(self):
@@ -235,21 +259,29 @@ class SavedRunTests(ReviewFixture):
             first = git(repo, "rev-parse", "HEAD")
             folder = e2e_runs.run_dir(str(repo), None)
             folder.mkdir(parents=True)
-            plan = self.E2E_PLAN.replace("## Variants", "### S4 — New check\n- Kind: browser\n- Steps:\n  1. Open it. → Look at: x → Expected: y\n\n## Variants")
+            plan = self.E2E_PLAN.replace(
+                "## Variants",
+                "### S4 — Failed check\n- Kind: api\n- Files: admin\n- Steps:\n  1. Call API → Expected: 200\n\n"
+                "### S5 — New check\n- Kind: browser\n- Steps:\n  1. Open it. → Look at: x → Expected: y\n\n## Variants",
+            )
             (folder / "scenarios.md").write_text(plan)
             (folder / "results.json").write_text(json.dumps({"tested_sha": first, "scenarios": [
-                {"id": "S1", "status": "pass", "files": ["cart"]}, {"id": "S2", "status": "pass", "files": ["admin"]},
-                {"id": "S3", "status": "fail", "files": ["cart"]}]}))
+                {"id": "S1", "status": "pass", "files": ["cart"]},
+                {"id": "S2", "status": "pass", "files": ["admin"]},
+                {"id": "S3", "status": "pass", "files": ["cart"]},
+                {"id": "S4", "status": "fail", "files": ["admin"]},
+            ]}))
             (repo / "cart" / "a.ts").write_text("2\n")
-            answer = ("## Scenarios\n### S4 — New check\n\n## Run again or keep\n"
+            answer = ("## Scenarios\n### S5 — New check\n\n## Run again or keep\n"
                       "- S1 — keep — the change only renames a local variable the banner never shows\n"
-                      "- S3 - keep -\n")
+                      "- S3 - keep -\n"
+                      "- S4 — keep — admin files did not change\n")
             out = e2e_runs.triage(str(repo), None, first, answer)
-            self.assertEqual(out["files_would_rerun"], ["S1", "S3"])
-            self.assertEqual(out["run"], ["S3", "S4"], "a keep without a reason runs again; S4 is new")
+            self.assertEqual(out["files_would_rerun"], ["S1", "S3", "S4"])
+            self.assertEqual(out["run"], ["S3", "S4", "S5"], "empty reason, prior failure, and new scenario all run")
             self.assertEqual([(k["id"], k["by"]) for k in out["keep"]], [("S2", "files"), ("S1", "behavior")])
             self.assertIn("S1 (the change only renames", out["carried_note"])
-            self.assertEqual(json.loads((folder / "rerun.json").read_text())["run"], ["S3", "S4"])
+            self.assertEqual(json.loads((folder / "rerun.json").read_text())["run"], ["S3", "S4", "S5"])
             self.assertEqual(e2e_runs.triage(str(repo), None, first, "no decisions at all")["undecided"], ["S1", "S3"])
 
     def test_e2e_preflight_gif_plan_and_before_reuse(self) -> None:

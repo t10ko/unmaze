@@ -1,6 +1,6 @@
 {
   "name": "unmaze",
-  "version": "0.19.0",
+  "version": "0.20.0",
   "description": "Human code review guides for AI-written pull requests: a Claude Code skill that turns any medium or large GitHub PR or diff into a shareable, step-by-step review guide with plain notes on tricky code, clickable repo terms, approvals, checks and 100% diff coverage.",
   "author": {
     "name": "Tigran Atayan",

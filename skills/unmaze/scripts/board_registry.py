@@ -163,7 +163,11 @@ def cmd_share_blurb(args: argparse.Namespace) -> int:
     e2e = None
     if args.e2e_results:
         from unmaze.e2e import results as e2e_results
-        e2e = e2e_results.prepare(e2e_results.load_results(Path(args.e2e_results)), {}, None)
+        try:
+            e2e = e2e_results.prepare(e2e_results.load_results(Path(args.e2e_results)), {}, None)
+        except e2e_results.E2EResultsError as exc:
+            print(f"E2E results error in `{args.e2e_results}`:\n{exc}", file=sys.stderr)
+            return 2
     print(build_pr_share_blurb(manifest, plan, args.url, e2e=e2e), end="")
     return 0
 

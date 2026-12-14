@@ -45,8 +45,6 @@ def format_tested_at(raw: str) -> str:
 
 
 def _tone(model: dict[str, Any]) -> str:
-    if model["counts"]["fail"]:
-        return "fail"
     return "skipped" if model["counts"]["skipped"] else "pass"
 
 
@@ -75,8 +73,6 @@ def render_sidebar_tab_html(model: dict[str, Any], panel_index: int) -> str:
 
 def render_overview_pill_html(model: dict[str, Any], panel_index: int) -> str:
     extras: list[str] = []
-    if model["counts"]["fail"]:
-        extras.append(f'<span class="e2e-pill-fail">{model["counts"]["fail"]} failed</span>')
     if model["counts"]["skipped"]:
         extras.append(f'<span class="e2e-pill-skip">{model["counts"]["skipped"]} skipped</span>')
     if model["stale"]:
@@ -177,7 +173,7 @@ def _render_card(
     status = sc["status"]
     note_html = ""
     if sc["note"]:
-        note_label = {"fail": "Why it failed", "skipped": "Why it was skipped"}.get(status, "Note")
+        note_label = "Why it was skipped" if status == "skipped" else "Note"
         note_html = f'<p class="e2e-note is-{status}"><strong>{note_label}:</strong> {_prose(sc["note"])}</p>'
 
     has_player = any(st["gif"] for st in sc["steps"])
@@ -350,7 +346,8 @@ def render_markdown(model: dict[str, Any]) -> list[str]:
         commit += f" · {_md(model['environment'])}"
     counts = model["counts"]
     tally = [_passed_phrase(model).capitalize()]
-    tally += [f"{counts[k]} {word}" for k, word in (("fail", "failed"), ("skipped", "skipped")) if counts[k]]
+    if counts["skipped"]:
+        tally.append(f"{counts['skipped']} skipped")
     lines = [f"## {SECTION_TITLE}", "", _md(model["summary"]), "", f"{commit}. **{', '.join(tally)}.**", ""]
     if model["stale"]:
         lines += [f"> **Heads up:** {stale_sentence(model)}", ""]

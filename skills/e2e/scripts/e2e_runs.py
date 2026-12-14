@@ -92,11 +92,14 @@ def main(argv: list[str] | None = None) -> int:
         if problems:
             print("results.json needs fixing:\n" + "\n".join(problems), file=sys.stderr)
             return 2
-        counts = status(args.repo, args.branch)["counts"] or {}
+        info = status(args.repo, args.branch)
+        counts = info["counts"] or {}
         print(
             f"✓ results.json is valid: {counts.get('pass', 0)} passed, {counts.get('fail', 0)} failed, "
             f"{counts.get('skipped', 0)} skipped."
         )
+        if info.get("has_failures"):
+            print("⚠ Not ready for a review board: resolve every failing check and rerun before building.")
         return 0
     if args.cmd == "affected":
         print(json.dumps(affected(args.repo, args.branch, args.since), indent=2))

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.20.0 — Leaner E2E QA planning and zero-failure review boards
+
+`/unmaze:e2e` now focuses strictly on high-risk, cross-layer user journeys instead of unit-test-style micro-checks, resolves failures before finishing, and `build_artifact.py` guarantees failing end-to-end checks never appear on a review board.
+
+- **Only-E2E boundary gate & existing-test awareness:** The isolated QA planner inspects existing unit, component, and integration tests first, requires every E2E scenario to cross a real system boundary, and routes pure math, formatting, or isolated visibility checks into a dedicated `Better suited to unit or component tests` section (highlighting both already-covered checks and missing unit tests).
+- **Stateful user journeys & self-pruning pass:** Related assertions sharing setup, role, and seed are packed into continuous multi-step user flows instead of one scenario per check, mandatory screen-plus-API duplication is removed unless the API enforces behavior the UI hides, `Compare: yes` is reserved for 1–3 flagship visual deltas, and a final merge-and-prune pass keeps plans tight (typically 2–6 focused scenarios).
+- **Resolve-first failure loop:** Failing E2E checks now block review publication and trigger an autonomous triage, fix, and rerun loop (capped at 3 attempts per failing check) for clear bugs and safe local setup issues, while escalating ambiguous requirements or missing credentials to the user and forbidding direct edits to `scenarios.md` or relabeling failures as `skipped`.
+- **Hard no-failure board gate & failure-proof reruns:** `build_artifact.py` and `board_registry.py share-blurb` now reject any `results.json` containing a failed scenario or failed step with exit code `2` (while still allowing documented external `skipped` checks), `e2e_runs.py affected` and `triage` always re-run previously failed scenarios regardless of changed files or planner keep verdicts, and dead failure-badge rendering was removed from the review board.
+
 ## 0.19.0 — Visual signature, three switchable themes, and shareable board URLs
 
 Every review guide now carries an unmistakable `unmaze` identity—replacing legacy GitHub Dark colors—while remembering each reviewer's preferred theme across different boards and preserving deep links across reloads.

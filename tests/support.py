@@ -74,7 +74,7 @@ class ReviewFixture(unittest.TestCase):
             "tested_sha": self.TESTED_SHA,
             "tested_at": "2026-11-27T12:00:00Z",
             "environment": "Local app, Chrome",
-            "summary": "We checked duplicate webhooks end to end; one API check failed.",
+            "summary": "We checked duplicate webhooks end to end; 2 checks passed and the worker check was skipped.",
             "scenarios": [
                 {
                     "id": "S1",
@@ -94,11 +94,10 @@ class ReviewFixture(unittest.TestCase):
                     "title": "The webhook route answers duplicates with 200",
                     "why": "Stripe would retry forever on a 500.",
                     "kind": "api",
-                    "status": "fail",
-                    "note": "The second call returned 500.",
+                    "status": "pass",
                     "steps": [
-                        {"action": "Call POST /webhooks/stripe twice", "expected": "HTTP 200 both times", "status": "fail",
-                         "request": "POST /webhooks/stripe\n{\"id\": \"evt_1\"}", "response": "HTTP 500\n{\"error\": \"boom\"}"},
+                        {"action": "Call POST /webhooks/stripe twice", "expected": "HTTP 200 both times", "status": "pass",
+                         "request": "POST /webhooks/stripe\n{\"id\": \"evt_1\"}", "response": "HTTP 200\n{\"deduplicated\": true}"},
                     ],
                 },
                 {

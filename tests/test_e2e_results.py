@@ -32,7 +32,7 @@ class E2EResultsTests(ReviewFixture):
         self.assertIsNotNone(e2e_tab)
         self.assertEqual(e2e_tab.group(1), "6", "5 steps, then the checks, then the Appendix")
         self.assertIn("Tested end to end", e2e_tab.group(2))
-        self.assertIn(">1/3<", e2e_tab.group(2))
+        self.assertIn(">2/3<", e2e_tab.group(2))
         self.assertLess(html_out.index("arc-tab-e2e"), html_out.index('<span class="arc-tab-label">Appendix'))
         self.assertIn('id="step-e2e" data-step-id="step-e2e" data-panel-index="6"', html_out)
         self.assertIn('id="step-mechanical" data-step-id="step-mechanical" data-panel-index="7"', html_out)
@@ -41,24 +41,24 @@ class E2EResultsTests(ReviewFixture):
         self.assertIn('data-default-label="Tested end to end →" data-goto-index="6"', html_out)
         self.assertIn('data-default-label="Appendix (2) →" data-goto-index="7"', html_out)
 
-        # Overview pill links to the section; failures red, skipped gray.
+        # Overview pill links to the section; skipped gray, no fail badge on review boards.
         pill = re.search(r'<button type="button" class="e2e-pill[^"]*" data-goto-index="6">(.*?)</button>', html_out, re.S)
         self.assertIsNotNone(pill)
-        self.assertIn("Tested end to end: 1 of 3 passed", re.sub(r"<[^>]+>", "", pill.group(1)))
-        self.assertIn('class="e2e-pill-fail">1 failed', pill.group(1))
+        self.assertIn("Tested end to end: 2 of 3 passed", re.sub(r"<[^>]+>", "", pill.group(1)))
+        self.assertNotIn("e2e-pill-fail", html_out)
         self.assertIn('class="e2e-pill-skip">1 skipped', pill.group(1))
         self.assertLess(html_out.index("e2e-pill"), html_out.index('class="this-pr-block"'))
 
-        # Header, cards (failures first, then skipped, then passed), kinds in plain words.
-        self.assertIn("We checked duplicate webhooks end to end; one API check failed.", html_out)
+        # Header, cards (skipped first, then passed), kinds in plain words.
+        self.assertIn("We checked duplicate webhooks end to end; 2 checks passed and the worker check was skipped.", html_out)
         self.assertIn("Local app, Chrome", html_out)
         self.assertIn("Tested on commit <code>0123456</code> · Nov 27, 2026 12:00 UTC", html_out)
         self.assertNotIn("older commit", html_out, "no head commit known, so no warning")
-        order = [html_out.index(f'id="e2e-{sid}"') for sid in ("S2", "S3", "S1")]
+        order = [html_out.index(f'id="e2e-{sid}"') for sid in ("S3", "S1", "S2")]
         self.assertEqual(order, sorted(order))
         for kind in ("In the browser", "Through the API", "Background job"):
             self.assertIn(kind, html_out)
-        self.assertIn("The second call returned 500.", html_out)
+        self.assertIn("No worker runs locally.", html_out)
 
         # Step GIF from --asset-urls, opening in the existing zoom; API step request/response collapsed.
         self.assertRegex(html_out, r'<img src="' + re.escape(gif_url) + r'" loading="lazy" alt="[^"]+" width="1" height="1">')
@@ -66,7 +66,7 @@ class E2EResultsTests(ReviewFixture):
         self.assertIn('class="vis-zoom-btn e2e-gif-open"', gif_card[:400])
         self.assertNotIn("GIF appears after upload", html_out)
         self.assertRegex(html_out, r'<details class="e2e-io">\s*<summary>Request and response</summary>')
-        self.assertIn("HTTP 500", html_out)
+        self.assertIn("HTTP 200", html_out)
 
         # "Proves the code in" links to the steps whose diff covers the listed files.
         proves = re.search(r'<p class="e2e-proves">(.*?)</p>', html_out, re.S).group(1)
@@ -83,11 +83,12 @@ class E2EResultsTests(ReviewFixture):
 
         # Markdown summary
         self.assertIn("## Tested end to end", md)
-        self.assertIn("We checked duplicate webhooks end to end; one API check failed.", md)
+        self.assertIn("We checked duplicate webhooks end to end; 2 checks passed and the worker check was skipped.", md)
         self.assertIn("Tested on commit `0123456`", md)
         self.assertIn("| Scenario | How | Result |", md)
         self.assertIn(f"[step 1]({gif_url})", md)
-        self.assertIn("| The webhook route answers duplicates with 200 | Through the API | Failed: The second call returned 500. |", md)
+        self.assertIn("| The webhook route answers duplicates with 200 | Through the API | Passed |", md)
+        self.assertIn("| Expired claims get picked up again | Background job | Skipped: No worker runs locally. |", md)
         self.assertLess(md.index("## Tested end to end"), md.index("## Appendix"))
 
     def test_e2e_gif_without_url_gets_placeholder_and_upload_line(self) -> None:
@@ -209,7 +210,7 @@ class E2EResultsTests(ReviewFixture):
             (setv(["scenarios", 0], "status", "passed"), "pass, fail, skipped"),
             (setv(["scenarios", 0, "steps", 0], "status", "ok"), "pass, fail, skipped"),
             (dup_ids, "duplicate scenario id `S1`"),
-            (setv(["scenarios", 1], "note", ""), "needs a `note`"),
+            (setv(["scenarios", 1], "status", "fail"), "needs a `note`"),
             (pop(["scenarios", 2], "note"), "needs a `note`"),
             (setv(["scenarios", 0, "steps", 0], "gif", "media/missing.gif"), "media/missing.gif"),
         ]
@@ -328,3 +329,50 @@ class E2EResultsTests(ReviewFixture):
             res, _ = self._e2e_build(Path(tmp), results)
         self.assertEqual(res.returncode, 2)
         self.assertIn('need `"compare": true`', res.stderr)
+
+    def test_e2e_failing_checks_are_rejected_from_board_and_blurb(self) -> None:
+        # A failing scenario cannot be compiled into a review board.
+        failing = self._e2e_results()
+        failing["scenarios"][1].update({"status": "fail", "note": "The second call returned 500."})
+        failing["scenarios"][1]["steps"][0]["status"] = "fail"
+        with tempfile.TemporaryDirectory() as tmp:
+            res, work = self._e2e_build(Path(tmp), failing)
+            self.assertEqual(res.returncode, 2, res.stdout + res.stderr)
+            self.assertIn("E2E results error", res.stderr)
+            self.assertIn("S2", res.stderr)
+            self.assertIn("The second call returned 500.", res.stderr)
+            self.assertIn("Review boards cannot include failing end-to-end checks", res.stderr)
+            self.assertFalse((work / "review.html").exists())
+
+            # share-blurb enforces the same no-failure gate.
+            (work / "plan.json").write_text(json.dumps(self.sample_plan), encoding="utf-8")
+            blurb_fail = subprocess.run(
+                [sys.executable, str(SCRIPTS_DIR / "board_registry.py"), "share-blurb",
+                 "--work-dir", str(work), "--url", "https://claude.ai/code/artifact/demo",
+                 "--e2e-results", str(Path(tmp) / "e2e" / "results.json")],
+                capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(blurb_fail.returncode, 2)
+            self.assertIn("Review boards cannot include failing end-to-end checks", blurb_fail.stderr)
+
+        # Even a scenario marked pass/skipped with a failing step is rejected.
+        failing_step = self._e2e_results()
+        failing_step["scenarios"][0]["steps"][1]["status"] = "fail"
+        with tempfile.TemporaryDirectory() as tmp:
+            res, _ = self._e2e_build(Path(tmp), failing_step)
+            self.assertEqual(res.returncode, 2)
+            self.assertIn("S1 step 2: failed.", res.stderr)
+
+        # A passing + documented-skipped run builds cleanly and renders pass counts in share-blurb.
+        with tempfile.TemporaryDirectory() as tmp:
+            res, work = self._e2e_build(Path(tmp), self._e2e_results())
+            self.assertEqual(res.returncode, 0, res.stderr)
+            (work / "plan.json").write_text(json.dumps(self.sample_plan), encoding="utf-8")
+            blurb_ok = subprocess.run(
+                [sys.executable, str(SCRIPTS_DIR / "board_registry.py"), "share-blurb",
+                 "--work-dir", str(work), "--url", "https://claude.ai/code/artifact/demo",
+                 "--e2e-results", str(Path(tmp) / "e2e" / "results.json")],
+                capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(blurb_ok.returncode, 0, blurb_ok.stderr)
+            self.assertIn("2/3 checks passed", blurb_ok.stdout)

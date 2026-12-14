@@ -192,8 +192,8 @@ def build_pr_share_blurb(
 
     if e2e and e2e.get("counts"):
         counts = e2e["counts"]
-        passed = counts.get("passed", 0)
-        total = counts.get("total", 0)
+        passed = counts.get("pass", counts.get("passed", 0))
+        total = e2e.get("total", counts.get("total", 0))
         if total:
             lines.extend(["", f"**Tested end to end:** {passed}/{total} checks passed (with browser GIFs in the guide)."])
 

@@ -6,16 +6,17 @@ license: MIT
 compatibility: Requires Python 3.9+ and git, the Claude in Chrome extension for browser scenarios, and gh for GitHub PRs.
 metadata:
   author: t10ko
-  version: "0.19.0"
+  version: "0.20.0"
 ---
 
 # unmaze:e2e — Test the Change Like a Senior QA, Then Show It
 
-Three steps, in order:
+Four steps, in order:
 
-1. **QA plan.** A fresh QA subagent lists every scenario this change needs.
+1. **QA plan.** A fresh QA subagent plans a lean set of high-risk, cross-layer user journeys (skipping unit-testable micro-checks).
 2. **Run.** Claude runs every scenario itself on the local app and records what happened.
-3. **Save.** The results land where `/unmaze` picks them up for its "Tested end to end" section.
+3. **Resolve failures.** Any failing check means the change isn't ready for review: fix clear bugs or local setup issues yourself and rerun until green, asking the user when requirements are ambiguous or manual setup is needed.
+4. **Save.** Only runs with zero failures go into `/unmaze` for its "Tested end to end" section (`build_artifact.py` rejects failing E2E results).
 
 These checks are for the review. Never add them to the repo's test suites or commit them anywhere.
 
@@ -42,7 +43,8 @@ call in this skill.
 - `preflight.json`, `rerun.json`: the last preflight, and the last rerun's run/keep decision.
 
 Only the QA subagent writes `scenarios.md`: never edit a step or its Expected yourself, least of
-all to make a run pass. When the requirements change (the user answers a question, the ticket
+all to make a run pass, and never mark a failing check `skipped` to bypass the failure gate. When
+the requirements change (the user answers a question, clarifies intended behavior, or the ticket
 moves), run Step 1 again and replace `scenarios.md` and the old GIFs.
 
 
@@ -67,4 +69,5 @@ worktree at the base commit on another port) for the before/after recordings. If
 
 1. [Plan the QA scenarios](references/qa-plan.md). Give the isolated QA subagent the brief and keep its scenario wording for the run.
 2. [Run and record the scenarios](references/run-and-save.md). Start with the preflight, then run browser scenarios one at a time alongside independent API and job checks. Record both versions for scenarios marked `Compare: yes`.
-3. Follow the save procedure in the same reference. Validate the results against the saved plan and report each outcome and its evidence.
+3. Resolve any failing scenarios before finishing, following the resolve-and-rerun procedure in the same reference (fix clear bugs or local setup issues autonomously and rerun; ask the user on ambiguity or missing credentials/services).
+4. Follow the save procedure in the same reference. Validate the results against the saved plan, confirm zero failures before refreshing any review board, and report each outcome and its evidence.

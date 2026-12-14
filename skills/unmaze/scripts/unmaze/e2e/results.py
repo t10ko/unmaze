@@ -16,7 +16,7 @@ from unmaze.json_files import read_json
 
 KIND_LABELS = {"browser": "In the browser", "api": "Through the API", "job": "Background job"}
 STATUS_LABELS = {"pass": "Passed", "fail": "Failed", "skipped": "Skipped"}
-_STATUS_ORDER = {"fail": 0, "skipped": 1, "pass": 2}
+_STATUS_ORDER = {"skipped": 0, "pass": 1}
 _SHA_RE = re.compile(r"^[0-9a-fA-F]{7,64}$")
 
 
@@ -202,14 +202,35 @@ def load_asset_urls(path: Path) -> dict[str, str]:
     }
 
 
+def check_no_failures(results: dict[str, Any]) -> None:
+    """Reject failing scenarios or steps: review boards only ship after failures are resolved."""
+    failures: list[str] = []
+    for sc in results.get("scenarios") or []:
+        sid = sc.get("id") or "?"
+        title = sc.get("title") or ""
+        if sc.get("status") == "fail":
+            note = f" ({sc['note']})" if sc.get("note") else ""
+            failures.append(f"- {sid} ({title}): failed{note}.")
+            continue
+        for n, st in enumerate(sc.get("steps") or [], start=1):
+            if st.get("status") == "fail":
+                failures.append(f"- {sid} step {n}: failed.")
+    if failures:
+        failures.append(
+            "- Review boards cannot include failing end-to-end checks; resolve every failure and rerun before building the board."
+        )
+        raise E2EResultsError("\n".join(failures))
+
+
 def prepare(
     results: dict[str, Any], asset_urls: dict[str, str], head_sha: str | None, *, inline_gifs: bool = False
 ) -> dict[str, Any]:
-    """Order scenarios (failures, skipped, passed), attach uploaded GIF URLs and count the results.
+    """Reject failures, order scenarios (skipped, passed), attach uploaded GIF URLs and count the results.
 
     `inline_gifs` embeds each GIF in the page instead, for a board opened from disk; such a page
     is never published, since embedded GIFs count toward the 16 MB page limit.
     """
+    check_no_failures(results)
     model = copy.deepcopy(results)
     model["scenarios"].sort(key=lambda s: _STATUS_ORDER[s["status"]])
     uploads: list[str] = []
