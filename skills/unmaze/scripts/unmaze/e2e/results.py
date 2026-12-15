@@ -162,9 +162,14 @@ def _validate(raw: Any, base_dir: Path, errors: list[str]) -> dict[str, Any]:
                 "before_gif": _load_gif(
                     _opt_str(st, "before_gif", st_where, errors), base_dir, st_where, "before_gif", errors
                 ),
+                "compare_gif": _load_gif(
+                    _opt_str(st, "compare_gif", st_where, errors), base_dir, st_where, "compare_gif", errors
+                ),
             }
-            if (step["before_gif"] or step["before_note"]) and not scenario["compare"]:
-                errors.append(f"{st_where}: `before_gif`/`before_note` need `\"compare\": true` on the scenario.")
+            if (step["before_gif"] or step["before_note"] or step["compare_gif"]) and not scenario["compare"]:
+                errors.append(
+                    f"{st_where}: `before_gif`/`before_note`/`compare_gif` need `\"compare\": true` on the scenario."
+                )
             scenario["steps"].append(step)
         results["scenarios"].append(scenario)
     return results
@@ -238,9 +243,12 @@ def prepare(
     pairs = 0
     for sc in model["scenarios"]:
         for st in sc["steps"]:
-            if sc["compare"] and (st["before_gif"] or st["before_note"]):
+            if sc["compare"] and (st["compare_gif"] or st["before_gif"] or st["before_note"]):
                 pairs += 1
-            for gif in (st["gif"], st["before_gif"]):
+            # When a frame-synced `compare_gif` is present, upload only that single combined GIF
+            # (halving uploads for Compare: yes steps; it plays in both Tested end to end and Before vs after).
+            active_gifs = (st["compare_gif"],) if st["compare_gif"] else (st["gif"], st["before_gif"])
+            for gif in active_gifs:
                 if not gif:
                     continue
                 if inline_gifs:

@@ -177,6 +177,7 @@ def _render_visual_card_html(
     concept_lookup: dict[str, str],
     eager: bool,
     extra_attrs: str = "",
+    extra_class: str = "",
     step_titles: dict[str, str] | None = None,
 ) -> tuple[str, str]:
     """Render one screenshot card. Returns `(html, kind)` with kind `figure`, `figma`, or `skip`."""
@@ -244,9 +245,11 @@ def _render_visual_card_html(
     else:
         cap_html = ""
 
+    cls_suffix = f" {extra_class.strip()}" if extra_class.strip() else ""
     return (
         render_template(
             "visuals/figure.html",
+            extra_class=cls_suffix,
             attributes=extra_attrs,
             role=role_badge,
             source=esc(source_label),
@@ -311,6 +314,96 @@ def _render_gallery_html(
     )
 
 
+def _render_compare_pair_html(
+    before_vis: dict[str, Any],
+    after_vis: dict[str, Any],
+    *,
+    search_dirs: list[Path],
+    concept_lookup: dict[str, str],
+    eager: bool,
+    step_id: str | None = None,
+    step_titles: dict[str, str] | None = None,
+    default_title: str = "",
+    wrap_slide: bool = False,
+) -> str:
+    """Render a Before + After pair as ONE unified interactive compare card (wipe slider + split toggle + zoom-both)."""
+    b_html, b_kind = _render_visual_card_html(
+        before_vis,
+        search_dirs=search_dirs,
+        concept_lookup=concept_lookup,
+        eager=eager,
+        extra_class="vis-cmp-pane is-before",
+    )
+    a_html, a_kind = _render_visual_card_html(
+        after_vis,
+        search_dirs=search_dirs,
+        concept_lookup=concept_lookup,
+        eager=eager,
+        extra_class="vis-cmp-pane is-after",
+    )
+    if not (b_html or a_html):
+        return ""
+    # If only one side resolved as a figure, keep simple rendering.
+    if b_kind != "figure" or a_kind != "figure":
+        body = f'<div class="vis-compare">{b_html}{a_html}</div>'
+        return f'<div class="vis-compare-slide">{body}</div>' if wrap_slide else body
+
+    _, bw, bh = resolve_visual_asset(before_vis, search_dirs=search_dirs)
+    _, aw, ah = resolve_visual_asset(after_vis, search_dirs=search_dirs)
+    b_ar = max(0.1, float(bw) / max(1.0, float(bh)))
+    a_ar = max(0.1, float(aw) / max(1.0, float(ah)))
+    # Default to the full-width wipe slider when dimensions match closely; split when crops differ heavily.
+    mode = "slider" if (max(b_ar, a_ar) / min(b_ar, a_ar)) <= 1.25 else "split"
+
+    sid = str(after_vis.get("step_id") or before_vis.get("step_id") or step_id or "").strip() or None
+    step_link = _render_step_jump_html(sid, step_titles)
+    slide_title = str(after_vis.get("title") or before_vis.get("title") or default_title or "Before vs after").strip()
+    compare_head = (
+        f'<div class="visual-head vis-compare-head">'
+        f'<span class="vis-head-left"><span class="vis-role-badge vis-role-compare">Before vs after</span>'
+        f'<span class="vis-badge">{esc(slide_title)}</span></span>'
+        f'<div class="visual-actions">'
+        f'<div class="vis-cmp-modes" role="group" aria-label="Comparison layout">'
+        f'<button type="button" class="vis-cmp-mode" data-set-mode="slider" aria-pressed="{"true" if mode == "slider" else "false"}">Slider</button>'
+        f'<button type="button" class="vis-cmp-mode" data-set-mode="split" aria-pressed="{"true" if mode == "split" else "false"}">Side by side</button>'
+        f'</div>'
+        f'<button type="button" class="vis-cmp-zoom" aria-label="Zoom before and after comparison">Zoom ⤢</button>'
+        f'{step_link}</div></div>'
+    )
+
+    b_cap = str(before_vis.get("caption") or "").strip()
+    a_cap = str(after_vis.get("caption") or "").strip()
+    cap_rows: list[str] = []
+    if b_cap:
+        cap_rows.append(
+            f'<p class="vis-cmp-cap"><span class="vis-role-badge vis-role-before">Before</span>'
+            f'<span>{fmt_prose(b_cap, concept_lookup)}</span></p>'
+        )
+    if a_cap:
+        cap_rows.append(
+            f'<p class="vis-cmp-cap"><span class="vis-role-badge vis-role-after">After</span>'
+            f'<span>{fmt_prose(a_cap, concept_lookup)}</span></p>'
+        )
+    captions_html = f'<div class="vis-cmp-captions">{"".join(cap_rows)}</div>' if cap_rows else ""
+
+    stage_controls = (
+        '<span class="vis-cmp-tag is-before" aria-hidden="true">Before</span>'
+        '<span class="vis-cmp-tag is-after" aria-hidden="true">After</span>'
+        '<div class="vis-cmp-divider" aria-hidden="true"><span class="vis-cmp-knob">⇆</span></div>'
+        '<input type="range" class="vis-cmp-range" min="0" max="100" value="50" step="1" '
+        'aria-label="Compare before and after" aria-valuetext="50% Before, 50% After">'
+    )
+    card_html = (
+        f'<div class="visual-card vis-compare-card" data-compare-mode="{mode}" '
+        f'style="--cmp-pos: 50%; --vis-ar: {a_ar:.4f}">'
+        f'{compare_head}'
+        f'<div class="vis-cmp-body"><div class="vis-compare">{b_html}{a_html}{stage_controls}</div></div>'
+        f'{captions_html}'
+        f'</div>'
+    )
+    return f'<div class="vis-compare-slide">{card_html}</div>' if wrap_slide else card_html
+
+
 def render_visuals_block_html(
     visuals: list[dict[str, Any]] | None,
     *,
@@ -325,10 +418,11 @@ def render_visuals_block_html(
 ) -> str:
     """Render a visuals block, grouping smartly.
 
-    - By default (steps), a `before` + `after` pair renders side by side outside any gallery,
-      and 3+ remaining screenshots render as a horizontal slider gallery.
+    - A `before` + `after` pair renders as one unified interactive compare card (wipe slider +
+      side-by-side toggle + zoom-both modal).
+    - By default (steps), 3+ remaining screenshots render as a horizontal slider gallery.
     - When `group_pairs_in_gallery=True` (Overview), `before` + `after` pairs become a single
-      side-by-side comparison slide inside the slider whenever 2+ slides exist.
+      comparison slide inside the slider whenever 2+ slides exist.
     """
     if not visuals:
         return ""
@@ -343,25 +437,20 @@ def render_visuals_block_html(
         slides_data: list[dict[str, Any]] = []
         extras: list[str] = []
         if pair:
-            b_html, _ = _render_visual_card_html(
-                pair[0], search_dirs=search_dirs, concept_lookup=concept_lookup, eager=eager
+            cmp_html = _render_compare_pair_html(
+                pair[0],
+                pair[1],
+                search_dirs=search_dirs,
+                concept_lookup=concept_lookup,
+                eager=eager,
+                step_titles=step_titles,
+                wrap_slide=True,
             )
-            a_html, _ = _render_visual_card_html(
-                pair[1], search_dirs=search_dirs, concept_lookup=concept_lookup, eager=eager
-            )
-            if b_html or a_html:
-                step_id = str(pair[1].get("step_id") or pair[0].get("step_id") or "").strip() or None
-                step_link = _render_step_jump_html(step_id, step_titles)
+            if cmp_html:
                 slide_title = str(pair[1].get("title") or pair[0].get("title") or "Before vs after").strip()
-                compare_head = (
-                    f'<div class="visual-head vis-compare-head">'
-                    f'<span class="vis-head-left"><span class="vis-role-badge vis-role-compare">Before vs after</span>'
-                    f'<span class="vis-badge">{esc(slide_title)}</span></span>'
-                    f'<div class="visual-actions">{step_link}</div></div>'
-                )
                 slides_data.append({
                     "label": _pair_tab_label(pair[0], pair[1], slide_title),
-                    "html": f'<div class="vis-compare-slide">{compare_head}<div class="vis-compare">{b_html}{a_html}</div></div>',
+                    "html": cmp_html,
                     "is_compare": True,
                 })
         for vis in rest:
@@ -385,11 +474,17 @@ def render_visuals_block_html(
 
     parts = []
     if pair:
-        pair_cards = [
-            _render_visual_card_html(v, search_dirs=search_dirs, concept_lookup=concept_lookup, eager=eager)[0]
-            for v in pair
-        ]
-        parts.append(f'<div class="vis-compare">{"".join(c for c in pair_cards if c)}</div>')
+        cmp_html = _render_compare_pair_html(
+            pair[0],
+            pair[1],
+            search_dirs=search_dirs,
+            concept_lookup=concept_lookup,
+            eager=eager,
+            step_titles=step_titles,
+            wrap_slide=False,
+        )
+        if cmp_html:
+            parts.append(cmp_html)
 
     figures: list[dict[str, Any]] = []
     extras = []
@@ -441,25 +536,21 @@ def render_overview_visuals_html(
                     seen_srcs.add(b_key)
                 if a_key:
                     seen_srcs.add(a_key)
-                b_html, _ = _render_visual_card_html(
-                    before_vis, search_dirs=search_dirs, concept_lookup=concept_lookup, eager=not slides
+                cmp_html = _render_compare_pair_html(
+                    before_vis,
+                    after_vis,
+                    search_dirs=search_dirs,
+                    concept_lookup=concept_lookup,
+                    eager=not slides,
+                    step_id=default_step_id,
+                    step_titles=step_titles,
+                    default_title=default_title,
+                    wrap_slide=True,
                 )
-                a_html, _ = _render_visual_card_html(
-                    after_vis, search_dirs=search_dirs, concept_lookup=concept_lookup, eager=not slides
-                )
-                if b_html or a_html:
-                    sid = str(after_vis.get("step_id") or before_vis.get("step_id") or default_step_id or "").strip() or None
-                    step_link = _render_step_jump_html(sid, step_titles)
-                    slide_title = str(after_vis.get("title") or before_vis.get("title") or default_title or "Before vs after").strip()
-                    compare_head = (
-                        f'<div class="visual-head vis-compare-head">'
-                        f'<span class="vis-head-left"><span class="vis-role-badge vis-role-compare">Before vs after</span>'
-                        f'<span class="vis-badge">{esc(slide_title)}</span></span>'
-                        f'<div class="visual-actions">{step_link}</div></div>'
-                    )
+                if cmp_html:
                     slides.append({
                         "label": _pair_tab_label(before_vis, after_vis, default_title),
-                        "html": f'<div class="vis-compare-slide">{compare_head}<div class="vis-compare">{b_html}{a_html}</div></div>',
+                        "html": cmp_html,
                         "is_compare": True,
                     })
 

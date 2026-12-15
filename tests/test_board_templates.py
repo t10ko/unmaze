@@ -217,6 +217,62 @@ window.addEventListener("load", () => {
         stdout4 = self._run_chrome_probe(board, reload_cmp_probe, "#compare/S5")
         self.assertIn('<pre id="result">PASS</pre>', stdout4, stdout4[-1200:])
 
+        # 5. Interactive compare slider, mode switch, and zoom-both modal work live in Chrome.
+        compare_probe = """
+window.addEventListener("load", () => {
+  const result = document.createElement("pre");
+  result.id = "result";
+  const check = (v, m) => { if (!v) throw new Error(m); };
+  try {
+    // Open Step 4 which contains the static Before vs After cart pair.
+    const step4Tab = document.querySelector('[data-panel-index="4"]');
+    step4Tab.click();
+    const card = document.querySelector("#step-4 .vis-compare-card");
+    check(card, "step 4 has unified compare card");
+    check(card.getAttribute("data-compare-mode") === "slider", "defaults to slider mode for matching aspect ratios");
+    const range = card.querySelector(".vis-cmp-range");
+    range.value = "25";
+    range.dispatchEvent(new Event("input", { bubbles: true }));
+    check(card.style.getPropertyValue("--cmp-pos") === "25%", "range input updates --cmp-pos");
+    check(range.getAttribute("aria-valuetext") === "25% Before, 75% After", "aria-valuetext updates");
+
+    card.querySelector('[data-set-mode="split"]').click();
+    check(card.getAttribute("data-compare-mode") === "split", "switches to side-by-side mode");
+    check(card.querySelector('[data-set-mode="split"]').getAttribute("aria-pressed") === "true", "split button pressed");
+
+    card.querySelector('[data-set-mode="slider"]').click();
+    card.querySelector(".vis-cmp-zoom").click();
+    const dlg = document.getElementById("zoom-dialog");
+    check(dlg.open && dlg.classList.contains("is-compare-zoom"), "zoom-both modal opens");
+    const modalCard = dlg.querySelector(".vis-compare-card");
+    check(modalCard && modalCard.querySelectorAll(".vis-cmp-pane").length === 2, "modal contains both before and after panes");
+    const modalRange = modalCard.querySelector(".vis-cmp-range");
+    modalRange.value = "75";
+    modalRange.dispatchEvent(new Event("input", { bubbles: true }));
+    check(modalCard.style.getPropertyValue("--cmp-pos") === "75%", "slider works live inside zoom modal");
+    dlg.close();
+
+    // Check E2E fallback GIF compare card inside Before vs after panel.
+    const cmpTab = Array.from(document.querySelectorAll(".arc-tab")).find((b) => b.textContent.includes("Before vs after"));
+    cmpTab.click();
+    const e2eCmp = document.querySelector("#cmp-S1 .e2e-cmp-card");
+    check(e2eCmp && e2eCmp.getAttribute("data-compare-mode") === "split", "E2E fallback compare card defaults to split");
+    e2eCmp.querySelector('[data-set-mode="slider"]').click();
+    check(e2eCmp.getAttribute("data-compare-mode") === "slider", "E2E fallback switches to slider mode");
+    e2eCmp.querySelector(".vis-cmp-zoom").click();
+    check(dlg.open && dlg.querySelectorAll(".e2e-cmp-card img").length === 2, "E2E zoom-both modal shows both GIFs");
+    dlg.close();
+
+    result.textContent = "PASS";
+  } catch (err) {
+    result.textContent = err.stack;
+  }
+  document.body.replaceChildren(result);
+});
+"""
+        stdout5 = self._run_chrome_probe(board, compare_probe)
+        self.assertIn('<pre id="result">PASS</pre>', stdout5, stdout5[-1200:])
+
     def test_theme_switcher_persists_across_different_boards(self):
         import functools
         import http.server

@@ -270,7 +270,7 @@ def build_html_artifact(
         owners_data=owners_panel.render_data_script(approvals) if approvals else "",
         board_scripts=asset_bundle(
             "navigation/navigation.js", "scope_filter/filter.js", "diff/interactions.js",
-            "concepts/dialog.js", "visuals/gallery.js", "visuals/zoom.js",
+            "concepts/dialog.js", "visuals/gallery.js", "visuals/compare.js", "visuals/zoom.js",
             "navigation/url-state.js", "events.js",
         ),
         panel_scripts="".join(panel_scripts),

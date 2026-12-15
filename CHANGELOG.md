@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.21.0 — Interactive Before/After compare slider, synced composite E2E GIFs, and frame reuse
+
+Before-vs-after screenshots and end-to-end recordings now combine into cleaner, synchronized comparisons with unified zoom and half the comparison GIF uploads.
+
+- **Interactive Before/After screenshot compare card:** Every `before` + `after` screenshot pair now renders inside one full-width compare card with a native range wipe slider (keeping crisp red SVG annotations clipped cleanly to each side), a one-click `Slider` / `Side by side` toggle, and a `Zoom ⤢` modal where the interactive slider keeps working live—with zero duplicated image data in the HTML.
+- **Frame-synced composite Before/After E2E GIFs (`e2e_runs.py combine`):** Optional `ffmpeg` support merges each compared step's before and after GIFs into one frame-synced side-by-side `compare_gif` (padding shorter clips cleanly so loops stay locked together). When present, `build_artifact.py` uploads only that single combined GIF—cutting comparison uploads in half—and plays it in both **Tested end to end** and **Before vs after**.
+- **Pure-Python fallback compare viewer:** When `ffmpeg` is unavailable or legacy `results.json` files list separate `before_gif` and `gif` files, the board automatically pairs them inside the unified `Slider` / `Side by side` + `Zoom ⤢` compare card.
+- **Reuse saved E2E frames for review screenshots (`e2e_runs.py extract-frames`):** `/unmaze` can now pull resting before/after PNG frames straight from saved `unmaze:e2e` recordings instead of launching Chrome a second time.
+
 ## 0.20.0 — Leaner E2E QA planning and zero-failure review boards
 
 `/unmaze:e2e` now focuses strictly on high-risk, cross-layer user journeys instead of unit-test-style micro-checks, resolves failures before finishing, and `build_artifact.py` guarantees failing end-to-end checks never appear on a review board.

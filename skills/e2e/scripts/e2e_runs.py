@@ -21,7 +21,9 @@ Commands:
     preflight    before any runner starts: the app answers from the right worktree, project checks pass,
                  and every browser step has its GIF name and its "before" plan (record, or reuse)
     gifs         which planned GIFs of some scenarios are not in media/ yet
-    before-done  record that a scenario's "before" GIFs show a given base commit, so reruns reuse them
+    before-done     record that a scenario's "before" GIFs show a given base commit, so reruns reuse them
+    combine         merge before and after GIFs of Compare: yes scenarios into frame-synced side-by-side GIFs
+    extract-frames  export resting PNG frames from saved E2E GIFs so /unmaze can reuse them without re-opening Chrome
 """
 
 from __future__ import annotations
@@ -37,7 +39,7 @@ sys.path.insert(0, str(UNMAZE_SCRIPTS))
 
 # Keep the original importable helpers available from the command.
 from unmaze.e2e.preflight import preflight
-from unmaze.e2e.recordings import before_done, missing_gifs, take_gif
+from unmaze.e2e.recordings import before_done, combine_compare, extract_frames, missing_gifs, take_gif
 from unmaze.e2e.rerun import affected, parse_decisions, triage
 from unmaze.e2e.runs import check, run_dir, status
 from unmaze.e2e.scenarios import load_plan, planned_scenarios, scenario_blocks, scenario_steps
@@ -77,6 +79,11 @@ def main(argv: list[str] | None = None) -> int:
     p_bd = sub.add_parser("before-done", parents=[common], help="Record the base commit a scenario's before GIFs show")
     p_bd.add_argument("id")
     p_bd.add_argument("--base-sha", required=True)
+    p_cmb = sub.add_parser("combine", parents=[common], help="Merge before and after GIFs into frame-synced compare GIFs")
+    p_cmb.add_argument("ids", nargs="*", default=[], help="Optional scenario ids (default: all Compare: yes)")
+    p_ext = sub.add_parser("extract-frames", parents=[common], help="Extract resting PNG frames from saved E2E GIFs")
+    p_ext.add_argument("--out-dir", required=True, help="Directory to write extracted PNG files into")
+    p_ext.add_argument("ids", nargs="*", default=[], help="Optional scenario ids (default: all browser scenarios)")
     args = parser.parse_args(argv)
 
     if args.cmd == "dir":
@@ -137,6 +144,14 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         print(f"✓ {args.cmd} {args.id}")
         return 0
+    if args.cmd == "combine":
+        out = combine_compare(args.repo, args.branch, args.ids)
+        print(json.dumps(out, indent=2))
+        return 2 if out.get("errors") else 0
+    if args.cmd == "extract-frames":
+        out = extract_frames(args.repo, args.branch, Path(args.out_dir), args.ids)
+        print(json.dumps(out, indent=2))
+        return 2 if out.get("errors") else 0
     return 1
 
 

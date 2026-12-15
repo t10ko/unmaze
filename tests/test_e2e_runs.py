@@ -328,3 +328,78 @@ class SavedRunTests(ReviewFixture):
             (folder / "media" / "S1-step1.gif").write_bytes(self.TINY_GIF)
             gifs = e2e_runs.missing_gifs(str(repo), None, ["S1"])
             self.assertEqual(gifs["S1"], {"missing": ["S1-step1.gif", "S1-step2.gif"], "missing_before": []})
+
+    def test_e2e_combine_and_extract_frames(self) -> None:
+        import shutil
+        from unittest import mock
+        from unmaze.images import gif_dimensions, gif_duration_ms, parse_image_dimensions
+
+        e2e_runs = self._e2e_runs_module()
+        example_media = REPO_ROOT / "examples" / "free-shipping" / "e2e" / "media"
+        self.assertGreater(gif_duration_ms((example_media / "S1-step1.gif").read_bytes()), 0)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, git = self._e2e_repo(tmp)
+            head = git(repo, "rev-parse", "HEAD")
+            folder = e2e_runs.run_dir(str(repo), None)
+            media = folder / "media"
+            media.mkdir(parents=True)
+            (folder / "scenarios.md").write_text(self.E2E_PLAN)
+            shutil.copy2(example_media / "S1-step1-before.gif", media / "S1-step1-before.gif")
+            shutil.copy2(example_media / "S1-step2.gif", media / "S1-step1.gif")
+
+            # Graceful fallback when ffmpeg is not installed.
+            with mock.patch("shutil.which", return_value=None):
+                no_ff = e2e_runs.combine_compare(str(repo), None)
+                self.assertFalse(no_ff["ffmpeg"])
+                self.assertEqual(no_ff["combined"], {})
+                no_ext = e2e_runs.extract_frames(str(repo), None, Path(tmp) / "frames-none")
+                self.assertFalse(no_ext["ffmpeg"])
+
+            if not shutil.which("ffmpeg"):
+                return
+
+            # Real ffmpeg merges uneven durations into one frame-synced side-by-side GIF.
+            res = e2e_runs.combine_compare(str(repo), None)
+            self.assertTrue(res["ok"], res)
+            self.assertEqual(res["combined"], {"S1": ["media/S1-step1-compare.gif"]})
+            cmp_path = media / "S1-step1-compare.gif"
+            self.assertTrue(cmp_path.is_file())
+            cmp_bytes = cmp_path.read_bytes()
+            w, h = gif_dimensions(cmp_bytes)
+            self.assertGreater(w, h * 2, "side-by-side composite is roughly double wide")
+            expected_dur = max(
+                gif_duration_ms((media / "S1-step1-before.gif").read_bytes()),
+                gif_duration_ms((media / "S1-step1.gif").read_bytes()),
+            )
+            self.assertEqual(gif_duration_ms(cmp_bytes), expected_dur, "shorter clip is padded so loops stay synced")
+
+            # A passing browser step with compare_gif alone satisfies e2e_runs.check().
+            results = {
+                "tested_sha": head,
+                "summary": "Synced compare run.",
+                "scenarios": [
+                    {
+                        "id": "S1", "title": "Banner", "why": "Shoppers see it.", "kind": "browser",
+                        "status": "pass", "compare": True,
+                        "steps": [{"action": "Open cart", "expected": "Banner", "status": "pass",
+                                   "compare_gif": "media/S1-step1-compare.gif"}],
+                    },
+                    {"id": "S2", "title": "Admin", "why": "Totals.", "kind": "browser", "status": "skipped",
+                     "note": "No admin locally.", "steps": [{"action": "Open admin", "expected": "Totals", "status": "skipped"}]},
+                    {"id": "S3", "title": "Quote API", "why": "API.", "kind": "api", "status": "pass",
+                     "steps": [{"action": "GET /quote", "expected": "200", "status": "pass", "response": "HTTP 200"}]},
+                ],
+            }
+            (folder / "results.json").write_text(json.dumps(results))
+            self.assertEqual(e2e_runs.check(str(repo), None), [])
+
+            # extract-frames exports resting before/after PNGs so /unmaze can reuse them without Chrome.
+            frames_dir = Path(tmp) / "visuals"
+            ext = e2e_runs.extract_frames(str(repo), None, frames_dir, ["S1"])
+            self.assertTrue(ext["ok"], ext)
+            roles = {f["role"]: Path(f["png"]) for f in ext["frames"]}
+            self.assertEqual(set(roles), {"before", "after"})
+            for png in roles.values():
+                self.assertTrue(png.is_file())
+                self.assertIsNotNone(parse_image_dimensions(png.read_bytes(), "image/png"))

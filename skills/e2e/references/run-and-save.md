@@ -96,6 +96,17 @@ browser scenarios run one at a time. Scenarios that need no Chrome don't have to
   The project notes say how to run the base version (for example a second worktree at the base
   commit on another port). If they don't, or it can't start, give each step a `before_note` saying
   why instead of a GIF.
+
+  Once all `Compare: yes` scenarios have their before and after GIFs in `media/`, merge them into
+  frame-synced side-by-side comparison GIFs (requires `ffmpeg`; if `ffmpeg` isn't installed, the
+  command reports `"ffmpeg": false` and the board falls back cleanly to an interactive compare card):
+
+  ```bash
+  python3 "<SKILL_DIR>/scripts/e2e_runs.py" combine
+  ```
+
+  Keep the separate `-before.gif` files in `media/` so future reruns can still reuse them via
+  `before.json`.
 - **API:** call the real local endpoint the way the project notes say. Save the request, without
   any token, and the full response.
 - **Job:** trigger the real job on the local stack, wait for it to finish, then check the data it
@@ -120,8 +131,9 @@ printed anything when the run started or ended, `environment` names the app URL,
 browser you actually used, each scenario keeps its id, title, why, kind and files from
 `scenarios.md`, each browser step's `gif` is `media/<scenario-id>-step<N>.gif`, and each step
 carries its `look_at` and `dont_miss` from the plan. A `Compare: yes` scenario gets
-`"compare": true`, with `before_gif` (`media/<scenario-id>-step<N>-before.gif`) or `before_note` on
-its steps. Then check it:
+`"compare": true`, with `compare_gif` (`media/<scenario-id>-step<N>-compare.gif`, when `combine`
+produced it—halving uploads and locking before/after playback in sync) or `before_gif`
+(`media/<scenario-id>-step<N>-before.gif`) / `before_note` on its steps. Then check it:
 
 ```bash
 python3 "<SKILL_DIR>/scripts/e2e_runs.py" check

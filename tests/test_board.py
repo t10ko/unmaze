@@ -357,8 +357,14 @@ class BoardTests(ReviewFixture):
         rendered_cmp = build_artifact.build_html_artifact(manifest, validated_cmp, search_dirs=[REPO_ROOT / "examples"])
         step4_cmp = rendered_cmp.split('id="step-4"', 1)[1].split("</section>\n\n<section", 1)[0]
         self.assertIn('class="vis-compare"', step4_cmp)
+        self.assertIn('vis-compare-card', step4_cmp)
+        self.assertIn('data-compare-mode="slider"', step4_cmp)
+        self.assertIn('class="vis-cmp-range"', step4_cmp)
+        self.assertIn('data-set-mode="split"', step4_cmp)
+        self.assertIn('class="vis-cmp-zoom"', step4_cmp)
         self.assertIn('vis-role-before', step4_cmp)
         self.assertIn('vis-role-after', step4_cmp)
+        self.assertEqual(step4_cmp.count('<img '), 4, "2 images in combined compare card + 2 standalone (no duplicates)")
         self.assertNotIn('class="vis-gallery"', step4_cmp)
 
         bad_role = copy.deepcopy(self.sample_plan)

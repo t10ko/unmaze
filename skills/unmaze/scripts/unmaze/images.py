@@ -21,6 +21,62 @@ def gif_dimensions(data: bytes) -> tuple[int, int] | None:
     return None
 
 
+def gif_duration_ms(data: bytes) -> int:
+    """Total playback duration of a GIF in milliseconds (pure Python, no ffprobe)."""
+    if len(data) < 14 or data[:6] not in (b"GIF87a", b"GIF89a"):
+        return 0
+    pos = 13
+    packed = data[10]
+    if packed & 0x80:
+        pos += 3 * (1 << ((packed & 0x07) + 1))
+
+    def skip_sub_blocks(i: int) -> int:
+        n = len(data)
+        while i < n:
+            size = data[i]
+            i += 1
+            if size == 0:
+                break
+            i += size
+        return min(i, n)
+
+    total_ms = 0
+    pending_delay = 100
+    frames = 0
+    n = len(data)
+    while pos < n:
+        block = data[pos]
+        if block == 0x3B:  # Trailer
+            break
+        if block == 0x21:  # Extension
+            if pos + 2 >= n:
+                break
+            label = data[pos + 1]
+            if label == 0xF9 and pos + 7 < n and data[pos + 2] == 4:
+                delay_cs = struct.unpack("<H", data[pos + 4 : pos + 6])[0]
+                pending_delay = delay_cs * 10 if delay_cs >= 2 else 100
+                pos += 8
+            else:
+                pos = skip_sub_blocks(pos + 2)
+        elif block == 0x2C:  # Image descriptor
+            if pos + 10 > n:
+                break
+            img_packed = data[pos + 9]
+            pos += 10
+            if img_packed & 0x80:
+                pos += 3 * (1 << ((img_packed & 0x07) + 1))
+            if pos >= n:
+                break
+            pos += 1  # LZW minimum code size
+            pos = skip_sub_blocks(pos)
+            total_ms += pending_delay
+            pending_delay = 100
+            frames += 1
+        else:
+            break
+    return total_ms if frames else 0
+
+
 def parse_image_dimensions(data: bytes, mime: str = "") -> tuple[int, int] | None:
     if len(data) >= 24 and data[:8] == b"\x89PNG\r\n\x1a\n":
         w, h = struct.unpack(">II", data[16:24])

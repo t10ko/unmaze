@@ -108,7 +108,7 @@ def check(repo: str, branch: str | None) -> list[str]:
         for n, st in enumerate(sc["steps"], 1):
             if st["status"] != "pass":
                 continue
-            if sc["kind"] == "browser" and not st["gif"]:
+            if sc["kind"] == "browser" and not (st["gif"] or st["compare_gif"]):
                 problems.append(f"- {sc['id']} step {n}: a passing browser step needs its GIF in media/.")
             if sc["kind"] in ("api", "job") and not st.get("response"):
                 problems.append(f"- {sc['id']} step {n}: a passing {sc['kind']} step needs the `response` it got.")

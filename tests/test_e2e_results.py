@@ -376,3 +376,59 @@ class E2EResultsTests(ReviewFixture):
             )
             self.assertEqual(blurb_ok.returncode, 0, blurb_ok.stderr)
             self.assertIn("2/3 checks passed", blurb_ok.stdout)
+
+    def test_e2e_compare_gif_halves_uploads_and_renders_synced_compare(self) -> None:
+        # Without compare: true, compare_gif is rejected.
+        bad = self._e2e_results()
+        bad["scenarios"][0]["steps"][0]["compare_gif"] = "media/S1-step1.gif"
+        with tempfile.TemporaryDirectory() as tmp:
+            res, _ = self._e2e_build(Path(tmp), bad)
+            self.assertEqual(res.returncode, 2)
+            self.assertIn('need `"compare": true`', res.stderr)
+
+        # With compare_gif set alongside gif and before_gif, only the single combined GIF is uploaded.
+        synced = self._e2e_results()
+        s1 = synced["scenarios"][0]
+        s1["compare"] = True
+        s1["steps"][0].update({
+            "before_gif": "media/S1-step1.gif",
+            "compare_gif": "media/S1-step1-compare.gif",
+        })
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            media = tmp_path / "e2e" / "media"
+            media.mkdir(parents=True, exist_ok=True)
+            cmp_bytes = self.TINY_GIF + b"\x00"
+            (media / "S1-step1-compare.gif").write_bytes(cmp_bytes)
+            res, work = self._e2e_build(Path(tmp), synced, with_pr=False)
+            self.assertEqual(res.returncode, 0, res.stderr)
+            upload_lines = [ln for ln in res.stdout.splitlines() if ln.startswith("e2e-uploads=")]
+            self.assertEqual(len(upload_lines), 1)
+            uploads = json.loads(upload_lines[0].removeprefix("e2e-uploads="))
+            self.assertEqual(uploads, [str((media / "S1-step1-compare.gif").resolve())],
+                             "only the combined compare_gif is uploaded, halving uploads")
+
+            # After upload (or inline), both Tested end to end and Before vs after render the synced composite GIF.
+            res2, work2 = self._e2e_build(Path(tmp), synced, with_pr=False, inline_gifs=True)
+            self.assertEqual(res2.returncode, 0, res2.stderr)
+            html_out = (work2 / "review.html").read_text(encoding="utf-8")
+            e2e_html = html_out[html_out.index('id="step-e2e"'):html_out.index('id="step-cmp"')]
+            cmp_html = html_out[html_out.index('id="step-cmp"'):html_out.index('id="step-mechanical"')]
+            self.assertIn("e2e-gif-compare", e2e_html)
+            self.assertIn("Before vs after (synced)", e2e_html)
+            self.assertIn("e2e-gif-compare", cmp_html)
+            self.assertIn('<span class="e2e-gif-label" data-composite-tag="true">Before</span>', cmp_html)
+            self.assertIn('<span class="e2e-gif-label is-after" data-composite-tag="true">After</span>', cmp_html)
+
+        # Fallback: separate before_gif + gif without compare_gif render in a unified interactive compare card.
+        fallback = self._e2e_results()
+        fallback["scenarios"][0]["compare"] = True
+        fallback["scenarios"][0]["steps"][0]["before_gif"] = "media/S1-step1.gif"
+        with tempfile.TemporaryDirectory() as tmp:
+            res3, work3 = self._e2e_build(Path(tmp), fallback, with_pr=False, inline_gifs=True)
+            self.assertEqual(res3.returncode, 0, res3.stderr)
+            html3 = (work3 / "review.html").read_text(encoding="utf-8")
+            cmp_html3 = html3[html3.index('id="step-cmp"'):html3.index('id="step-mechanical"')]
+            self.assertIn("vis-compare-card e2e-cmp-card", cmp_html3)
+            self.assertIn('class="vis-cmp-range"', cmp_html3)
+            self.assertIn('class="vis-cmp-zoom"', cmp_html3)

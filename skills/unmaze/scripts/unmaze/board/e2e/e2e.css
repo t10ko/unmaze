@@ -148,6 +148,7 @@
 .e2e-gif { background: var(--surface); position: relative; }
 .e2e-gif .e2e-gif-open { display: block; inline-size: 100%; padding: 0; border: 0; border-radius: 0; background: var(--surface); cursor: zoom-in; }
 .e2e-gif .visual-stage { max-inline-size: calc(min(46vh, 380px) * var(--vis-ar, 1.6)); }
+.e2e-gif.e2e-gif-compare .visual-stage { max-inline-size: none; }
 .e2e-gif .visual-caption { display: none; }
 .e2e-gif-label {
   position: absolute;
@@ -160,6 +161,15 @@
   color: #fff;
   font-size: 0.7rem;
   font-weight: 700;
+  pointer-events: none;
+}
+.e2e-gif-label.is-after { inset-inline-start: auto; inset-inline-end: 0.35rem; }
+.cmp-single { max-inline-size: 100%; }
+.e2e-cmp-card .e2e-gif .visual-stage { max-inline-size: none; }
+.e2e-cmp-card[data-compare-mode="slider"] .vis-cmp-pane > .e2e-gif-label { display: none; }
+.e2e-cmp-card[data-compare-mode="slider"] .vis-cmp-pane.is-before .e2e-gif-open {
+  inline-size: 100%;
+  block-size: 100%;
 }
 .e2e-gif-wait {
   align-self: flex-start;
