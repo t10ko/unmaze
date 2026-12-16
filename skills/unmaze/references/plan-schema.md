@@ -258,7 +258,7 @@
 4. **Rotated Visual Containers (`table`, `points`, `visuals`, `callouts`):**
    - Keep `explanation` to **1 simple sentence**. Rotate `table` (`<= 5` rows) and `points` (`<= 5` bold-anchored 1-sentence bullets) so no step is a wall of prose.
 5. **Smart Screenshot Grouping (automatic):**
-   - On Overview, **2+ slides** render as a horizontal **slider gallery** with labeled thumbnails, previous/next buttons, swipe scrolling, and arrow keys (a `before`/`after` pair stays together as one side-by-side slide inside the slider when alongside other slides, and distinct step visuals auto-surface into the Overview slider with `"See in Step N →"` links).
+   - On Overview, **2+ slides** render as a horizontal **slider gallery** with labeled thumbnails, previous/next buttons, swipe, and arrow keys (a `before`/`after` pair stays together as one side-by-side slide inside the slider when alongside other slides, and distinct step visuals auto-surface into the Overview slider with `"See in Step N →"` links).
    - Inside a step, **3+ standalone screenshots** render as a slider gallery, while a lone `"role": "before"` + `"role": "after"` pair renders **side by side**. Give each screenshot a 2–4 word `"label"` for its thumbnail (falls back to `title` or the first red-mark label).
    - Every screenshot is capped cleanly to the viewport height; clicking it opens the full size.
 6. **Red-Marked Visual Annotation Coordinates (`0..100` percentages of image width & height):**

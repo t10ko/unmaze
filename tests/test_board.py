@@ -314,7 +314,7 @@ class BoardTests(ReviewFixture):
             build_artifact.validate_and_normalize_plan(manifest, bad_step_ref)
         self.assertIn("references unknown step `step-999`", str(ctx_ref.exception))
 
-        # 3 screenshots in one step -> scroll-snap gallery with 3 labeled tabs and carousel semantics.
+        # 3 screenshots in one step -> gallery with 3 labeled tabs, carousel semantics, and only slide 1 shown.
         gallery_plan = copy.deepcopy(self.sample_plan)
         gallery_plan["steps"][3]["visuals"] = [
             {**copy.deepcopy(shot), "label": f"View {i}"} for i in range(1, 4)
@@ -329,6 +329,8 @@ class BoardTests(ReviewFixture):
         self.assertIn('class="vis-gallery-track"', step4)
         self.assertEqual(step4.count('class="vis-gallery-tab"'), 3)
         self.assertEqual(step4.count('aria-roledescription="slide"'), 3)
+        self.assertEqual(step4.count('data-slide-index="1" hidden'), 1)
+        self.assertNotIn('data-slide-index="0" hidden', step4)
         self.assertEqual(step4.count('aria-current="true"'), 1)
         self.assertEqual(step4.count('aria-current="false"'), 2)
         self.assertIn("View 2", step4)

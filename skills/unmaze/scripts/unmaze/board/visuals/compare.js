@@ -15,10 +15,6 @@ function setCompareMode(card, mode) {
   card.querySelectorAll(".vis-cmp-mode[data-set-mode]").forEach((btn) => {
     btn.setAttribute("aria-pressed", String(btn.getAttribute("data-set-mode") === next));
   });
-  const gallery = card.closest(".vis-gallery");
-  if (gallery && typeof syncGalleryHeight === "function") {
-    syncGalleryHeight(gallery, Number(gallery.getAttribute("data-active") || "0"));
-  }
 }
 
 document.querySelectorAll(".vis-cmp-range").forEach(syncCompareRange);

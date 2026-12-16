@@ -1,4 +1,4 @@
-"""Render annotated screenshots, before/after pairs and scroll-snap slider galleries."""
+"""Render annotated screenshots, before/after pairs and slider galleries."""
 
 from __future__ import annotations
 
@@ -283,7 +283,7 @@ def _render_gallery_html(
         is_compare = bool(item.get("is_compare"))
         selected = idx == 0
         slides.append(
-            f'<div class="vis-gallery-slide" id="{slide_id}" data-slide-index="{idx}" '
+            f'<div class="vis-gallery-slide" id="{slide_id}" data-slide-index="{idx}"{"" if selected else " hidden"} '
             f'data-slide-label="{esc(label)}" role="group" aria-roledescription="slide" '
             f'aria-label="{idx + 1} of {total}">{item["html"]}</div>'
         )

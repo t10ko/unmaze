@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.21.1 — Steady screenshot carousel
+
+Picking a slide in a review board's screenshot carousel now swaps it in place, so the page, the carousel and its thumbnail strip stay where the reader left them.
+
+- **No scrolling on a slide change:** the carousel shows only the chosen slide instead of sliding a scrolling track to it. The old track measured each slide from the wrong edge, so a click scrolled past the chosen slide and snapped back.
+- **Thumbnail strip stays put on a click:** clicking a thumbnail, even one cut off at the strip's edge, no longer shifts the strip under the pointer; arrow keys, previous/next and swipes still bring a cut-off thumbnail into view.
+- **Swipe still steps one slide** on touch screens, and a drag that starts on the before/after wipe stays with the wipe.
+
 ## 0.21.0 — Interactive Before/After compare slider, synced composite E2E GIFs, and frame reuse
 
 Before-vs-after screenshots and end-to-end recordings now combine into cleaner, synchronized comparisons with unified zoom and half the comparison GIF uploads.

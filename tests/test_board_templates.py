@@ -89,8 +89,29 @@ window.addEventListener("load", async () => {
   try {
     const gal = document.getElementById("gal-overview");
     check(gal && gal.querySelectorAll(".vis-gallery-tab").length === 3, "overview 3-slide gallery");
+    const slides = gal.querySelectorAll(".vis-gallery-slide");
+    check(!slides[0].hidden && slides[1].hidden && slides[2].hidden, "only slide 1 shown at first");
+    const track = gal.querySelector(".vis-gallery-track");
+    const tabsWrap = gal.querySelector(".vis-gallery-tabs");
+    document.documentElement.style.minHeight = "300vh";
+    window.scrollTo(0, 40);
+    const pageY = window.scrollY;
+    const stripX = tabsWrap.scrollLeft;
     gal.querySelectorAll(".vis-gallery-tab")[1].click();
+    await tick();
     check(gal.getAttribute("data-active") === "1", "slide 2 active");
+    check(slides[0].hidden && !slides[1].hidden && slides[2].hidden, "only slide 2 shown");
+    check(window.scrollY === pageY, "page stays put on a slide change: " + pageY + " -> " + window.scrollY);
+    check(track.scrollLeft === 0 && tabsWrap.scrollLeft === stripX, "carousel does not scroll on a slide change");
+    tabsWrap.style.inlineSize = "6rem";
+    const cutOffTab = gal.querySelectorAll(".vis-gallery-tab")[2];
+    check(cutOffTab.getBoundingClientRect().right > tabsWrap.getBoundingClientRect().right, "tab 3 is cut off");
+    cutOffTab.click();
+    await tick();
+    check(tabsWrap.scrollLeft === 0, "clicking a cut-off tab leaves the strip where it is");
+    gal.querySelectorAll(".vis-gallery-tab")[1].click();
+    tabsWrap.style.inlineSize = "";
+    document.documentElement.style.minHeight = "";
     check(location.hash === "#overview?slide=2", "hash records slide 2");
 
     gal.querySelector('[data-gallery-step="1"]').click();
@@ -161,6 +182,7 @@ window.addEventListener("load", () => {
     const gal = document.getElementById("gal-overview");
     check(!document.getElementById("step-overview").hidden, "overview active");
     check(gal.getAttribute("data-active") === "2", "slide 3 restored on reload");
+    check(Array.from(gal.querySelectorAll(".vis-gallery-slide")).map((s) => s.hidden).join() === "true,true,false", "only slide 3 shown on reload");
     check(gal.querySelectorAll(".vis-gallery-tab")[2].getAttribute("aria-current") === "true", "tab 3 current");
     check(gal.querySelector(".vis-gallery-count").textContent === "3 / 3", "counter shows 3 / 3");
     result.textContent = "PASS";
