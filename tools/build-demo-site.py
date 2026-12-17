@@ -11,7 +11,9 @@ from __future__ import annotations
 
 import argparse
 import html as html_lib
+import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -32,6 +34,7 @@ DEMOS = [
         "id": "free-shipping",
         "label": "Free shipping + E2E QA",
         "path": "",
+        "seo_title": "unmaze: Code Review Guides for AI-Written Pull Requests (Claude Code Plugin)",
         "og_title": "unmaze live demo — Human code review guides for AI-written pull requests",
         "og_desc": "Click through an interactive code review guide for medium or large AI-written changes: build-order chapters, red-marked screenshots, E2E QA GIFs, and CODEOWNERS.",
     },
@@ -39,6 +42,7 @@ DEMOS = [
         "id": "hono-pr-5693",
         "label": "Real PR: hono#5693",
         "path": "hono-pr-5693/",
+        "seo_title": "unmaze demo: Reviewing a real Hono pull request (honojs/hono#5693)",
         "og_title": "unmaze live demo — Real open-source PR (honojs/hono#5693)",
         "og_desc": "See how unmaze turns a real 13-file Hono pull request into a calm, 4-step walkthrough with an architecture diagram, clickable repo concepts, and real GitHub checks.",
     },
@@ -46,6 +50,7 @@ DEMOS = [
         "id": "payments",
         "label": "Backend webhooks",
         "path": "payments/",
+        "seo_title": "unmaze demo: Reviewing a backend webhook and database migration PR",
         "og_title": "unmaze live demo — Backend webhook idempotency PR",
         "og_desc": "See how unmaze traces a backend database migration PR to its admin screen with red-marked screenshots and ship facts.",
     },
@@ -270,6 +275,17 @@ DEMO_BAR_CSS = """
 @media (prefers-reduced-motion: reduce) {
   .unmaze-copy-btn, .unmaze-copy-tip { transition: opacity 120ms linear; }
 }
+.unmaze-about {
+  max-width: 52rem;
+  margin: 2.5rem auto 3rem;
+  padding: 0 1rem;
+  color: var(--muted);
+  font-size: 0.92rem;
+  line-height: 1.6;
+}
+.unmaze-about h2 { color: var(--text); font-size: 1.15rem; margin: 0 0 0.5rem; }
+.unmaze-about a { color: var(--accent); }
+.unmaze-about code { font-size: 0.85em; }
 """
 
 COPY_ICON_HTML = (
@@ -590,7 +606,34 @@ def decorate_demo_html(
 ) -> str:
     active = next(d for d in DEMOS if d["id"] == active_id)
     analytics_tags = build_analytics_tags(umami_id, goatcounter, cf_beacon)
+    canonical = f"{SITE_ORIGIN}/{active['path']}"
+    seo_title = html_lib.escape(active["seo_title"], quote=True)
+    json_ld = ""
+    if not active["path"]:
+        json_ld = (
+            '  <script type="application/ld+json">'
+            + json.dumps(
+                {
+                    "@context": "https://schema.org",
+                    "@type": "SoftwareApplication",
+                    "name": "unmaze",
+                    "applicationCategory": "DeveloperApplication",
+                    "operatingSystem": "macOS, Linux, Windows",
+                    "description": active["og_desc"],
+                    "url": SITE_ORIGIN + "/",
+                    "downloadUrl": HOMEPAGE_REPO,
+                    "codeRepository": HOMEPAGE_REPO,
+                    "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
+                }
+            ).replace("</", "<\\/")
+            + "</script>\n"
+        )
     og_meta = (
+        f'  <link rel="canonical" href="{canonical}">\n'
+        '  <meta name="robots" content="index, follow, max-image-preview:large">\n'
+        f'  <meta property="og:url" content="{canonical}">\n'
+        f'  <meta property="og:site_name" content="unmaze">\n'
+        f"{json_ld}"
         f'  <meta name="description" content="{active["og_desc"]}">\n'
         f'  <meta property="og:type" content="website">\n'
         f'  <meta property="og:title" content="{active["og_title"]}">\n'
@@ -627,10 +670,40 @@ def decorate_demo_html(
     )
     if "</head>" not in html or "<body>" not in html or "</body>" not in html:
         raise RuntimeError(f"Unexpected board HTML structure for demo `{active_id}`.")
+    if re.search(r"<title>.*?</title>", html, flags=re.S):
+        html = re.sub(r"<title>.*?</title>", lambda _m: f"<title>{seo_title}</title>", html, count=1, flags=re.S)
+    else:
+        html = html.replace("<head>", f"<head>\n  <title>{seo_title}</title>", 1)
+    about = ABOUT_HTML if not active["path"] else ""
     return (
         html.replace("</head>", og_meta, 1)
         .replace("<body>", bar, 1)
-        .replace("</body>", f"{INSTALL_DIALOG_HTML}{DEMO_INTERACTION_JS}\n</body>", 1)
+        .replace("</body>", f"{about}{INSTALL_DIALOG_HTML}{DEMO_INTERACTION_JS}\n</body>", 1)
+    )
+
+
+ABOUT_HTML = f"""
+  <section class="unmaze-about" aria-labelledby="unmaze-about-h">
+    <h2 id="unmaze-about-h">What is unmaze?</h2>
+    <p><strong>unmaze</strong> is a free, open-source <a href="https://claude.com/claude-code">Claude Code</a> plugin for reviewing AI-written pull requests. It turns any medium or large GitHub pull request, branch, or git diff into an interactive code review guide ordered by how the code was built, not alphabetically by file name.</p>
+    <p>Each guide has a plain-language story and deploy risks up front, notes above tricky lines, clickable repo terms, GitHub checks and approvals, and verified coverage of every changed line. Optional end-to-end testing adds red-marked screenshots and GIFs as proof.</p>
+    <p>Install it with <code>claude plugin marketplace add t10ko/unmaze</code> and <code>claude plugin install unmaze@unmaze-marketplace</code>. Source code and docs: <a href="{HOMEPAGE_REPO}">github.com/t10ko/unmaze</a>.</p>
+  </section>
+"""
+
+def write_seo_files(out_dir: Path) -> None:
+    """Write robots.txt and sitemap.xml so search engines can discover every demo page."""
+    (out_dir / "robots.txt").write_text(
+        f"User-agent: *\nAllow: /\n\nSitemap: {SITE_ORIGIN}/sitemap.xml\n", encoding="utf-8"
+    )
+    urls = "".join(
+        f"  <url><loc>{SITE_ORIGIN}/{d['path']}</loc></url>\n" for d in DEMOS
+    )
+    (out_dir / "sitemap.xml").write_text(
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+        f"{urls}</urlset>\n",
+        encoding="utf-8",
     )
 
 
@@ -645,6 +718,8 @@ def build_site(
         shutil.rmtree(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / ".nojekyll").write_text("", encoding="utf-8")
+
+    write_seo_files(out_dir)
 
     preview_src = ASSETS_DIR / "og-preview.png"
     if not preview_src.is_file():

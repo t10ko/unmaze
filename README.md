@@ -7,7 +7,7 @@
 <h3 align="center">Stop reading AI pull requests in alphabetical order.</h3>
 
 <p align="center">
-  A free Claude Code plugin that turns any branch or pull request into a shareable, interactive walkthrough webpage—ordered by how the code was built.
+  A free, open-source Claude Code plugin for AI code review: it turns any GitHub pull request, branch, or git diff into a shareable, interactive code review guide—ordered by how the code was built.
 </p>
 
 <p align="center">
@@ -58,7 +58,24 @@ Recent 2026 studies show the cost:
 
 ## Install in 30 seconds
 
-Inside [Claude Code](https://claude.com/claude-code), run:
+First, install the [Claude Code](https://claude.com/claude-code) CLI if you don't have it:
+
+```bash
+# macOS / Linux / WSL
+curl -fsSL https://claude.ai/install.sh | bash
+
+# or with npm (Node 18+)
+npm install -g @anthropic-ai/claude-code
+```
+
+Then install the plugin straight from your terminal:
+
+```bash
+claude plugin marketplace add t10ko/unmaze
+claude plugin install unmaze@unmaze-marketplace
+```
+
+Or, from inside a running `claude` session:
 
 ```text
 /plugin marketplace add t10ko/unmaze
