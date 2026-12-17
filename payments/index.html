@@ -17,7 +17,7 @@
       } catch (_) {}
     })();
   </script>
-  <title>PR #142: Idempotent Webhook Ingestion &amp; Lease Recovery — unmaze</title>
+  <title>unmaze demo: Reviewing a backend webhook and database migration PR</title>
   <style>
 /* unmaze signature themes: Obsidian (default warm dark), Carbon (precision dark), Paper (warm light). */
 :root,
@@ -1684,7 +1684,7 @@ a.dg-evidence:hover { text-decoration: underline; }
 .visuals-block { display: flex; flex-direction: column; gap: 0.85rem; margin: 0 0 1.25rem; }
 .visuals-block > .visuals-stack { margin: 0; }
 
-/* Before/after pair side by side */
+/* Unified Before vs After compare card: interactive wipe slider + side-by-side mode */
 .vis-compare {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
@@ -1693,9 +1693,222 @@ a.dg-evidence:hover { text-decoration: underline; }
 }
 
 .vis-compare-slide { background: var(--subtle); }
-.vis-compare-slide > .vis-compare { padding: 0.75rem; }
+.vis-compare-slide > .vis-compare-card { border: 0; border-radius: 0; }
+.vis-compare-head { flex-wrap: wrap; }
+.vis-cmp-modes {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--surface);
+}
+.vis-cmp-mode {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.73rem;
+  font-weight: 600;
+  min-block-size: 26px;
+  padding: 0.14rem 0.52rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.vis-cmp-mode + .vis-cmp-mode { border-inline-start: 1px solid var(--border); }
+.vis-cmp-mode:hover { color: var(--text); }
+.vis-cmp-mode[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
+.vis-cmp-mode:focus-visible,
+.vis-cmp-zoom:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.vis-cmp-zoom {
+  appearance: none;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.73rem;
+  font-weight: 600;
+  min-block-size: 26px;
+  padding: 0.14rem 0.52rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.vis-cmp-zoom:hover { border-color: var(--accent); color: var(--accent); }
 
-/* Slider gallery: visible labeled filmstrip + scroll-snap horizontal slide track */
+.vis-cmp-body { padding: 0.75rem; background: var(--subtle); }
+
+/* Slider mode: full-width overlay stage controlled by --cmp-pos */
+.vis-compare-card[data-compare-mode="slider"] .vis-cmp-body { padding: 0; }
+.vis-compare-card[data-compare-mode="slider"] .vis-compare {
+  display: block;
+  position: relative;
+  inline-size: 100%;
+  max-inline-size: calc(70vh * var(--vis-ar, 1.6));
+  margin-inline: auto;
+  overflow: hidden;
+  user-select: none;
+}
+.vis-gallery .vis-compare-card[data-compare-mode="slider"] .vis-compare {
+  max-inline-size: calc(min(54vh, 520px) * var(--vis-ar, 1.6));
+}
+.vis-compare-card[data-compare-mode="slider"] .vis-cmp-pane {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.vis-compare-card[data-compare-mode="slider"] .vis-cmp-pane > .visual-head,
+.vis-compare-card[data-compare-mode="slider"] .vis-cmp-pane > .visual-caption {
+  display: none;
+}
+.vis-compare-card[data-compare-mode="slider"] .vis-cmp-pane .visual-stage { max-inline-size: none; }
+.vis-compare-card[data-compare-mode="slider"] .vis-cmp-pane.is-before {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  clip-path: inset(0 calc(100% - var(--cmp-pos, 50%)) 0 0);
+  pointer-events: none;
+}
+.vis-compare-card[data-compare-mode="slider"] .vis-cmp-pane.is-before .visual-stage-wrap,
+.vis-compare-card[data-compare-mode="slider"] .vis-cmp-pane.is-before .visual-stage,
+.vis-compare-card[data-compare-mode="slider"] .vis-cmp-pane.is-before img {
+  inline-size: 100%;
+  block-size: 100%;
+}
+.vis-compare-card[data-compare-mode="slider"] .vis-cmp-pane.is-before img {
+  object-fit: cover;
+  object-position: top left;
+}
+.vis-compare-card[data-compare-mode="slider"] .vis-cmp-pane.is-after {
+  position: relative;
+  z-index: 1;
+}
+
+.vis-cmp-tag {
+  position: absolute;
+  inset-block-start: 0.5rem;
+  z-index: 4;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  background: rgba(14, 17, 22, 0.78);
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  pointer-events: none;
+}
+.vis-cmp-tag.is-before { inset-inline-start: 0.55rem; }
+.vis-cmp-tag.is-after { inset-inline-end: 0.55rem; }
+
+.vis-cmp-divider {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: var(--cmp-pos, 50%);
+  inline-size: 2px;
+  transform: translateX(-50%);
+  background: var(--accent);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45);
+  z-index: 5;
+  pointer-events: none;
+}
+.vis-cmp-knob {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: 50%;
+  transform: translate(-50%, -50%);
+  inline-size: 2rem;
+  block-size: 2rem;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--accent);
+  color: #111;
+  font-size: 0.9rem;
+  font-weight: 800;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+  border: 2px solid #fff;
+}
+
+/* Native range input overlays the stage for mouse, touch, keyboard, and screen readers. */
+.vis-cmp-range {
+  appearance: none;
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: ew-resize;
+  touch-action: pan-y;
+  z-index: 6;
+}
+.vis-cmp-range::-webkit-slider-runnable-track {
+  inline-size: 100%;
+  block-size: 100%;
+  background: transparent;
+  border: 0;
+}
+.vis-cmp-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  inline-size: 2.5rem;
+  block-size: 100%;
+  background: transparent;
+  border: 0;
+  cursor: ew-resize;
+}
+.vis-cmp-range::-moz-range-track {
+  inline-size: 100%;
+  block-size: 100%;
+  background: transparent;
+  border: 0;
+}
+.vis-cmp-range::-moz-range-thumb {
+  inline-size: 2.5rem;
+  block-size: 100%;
+  background: transparent;
+  border: 0;
+  cursor: ew-resize;
+}
+.vis-cmp-range:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
+.vis-compare:has(.vis-cmp-range:focus-visible) .vis-cmp-knob {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+}
+
+.vis-cmp-captions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.55rem 0.75rem;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+.vis-cmp-cap {
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 0.45rem;
+  line-height: 1.45;
+}
+.vis-cmp-cap .vis-role-badge { flex-shrink: 0; }
+
+/* Side-by-side mode: hide slider chrome and show both cards cleanly */
+.vis-compare-card[data-compare-mode="split"] .vis-cmp-tag,
+.vis-compare-card[data-compare-mode="split"] .vis-cmp-divider,
+.vis-compare-card[data-compare-mode="split"] .vis-cmp-range,
+.vis-compare-card[data-compare-mode="split"] .vis-cmp-captions {
+  display: none;
+}
+
+/* Slider gallery: visible labeled filmstrip + one slide shown at a time */
 .vis-gallery {
   border: 1px solid var(--border);
   border-radius: 10px;
@@ -1838,30 +2051,10 @@ a.dg-evidence:hover { text-decoration: underline; }
   text-align: center;
 }
 
-.vis-gallery-track {
-  display: flex;
-  align-items: flex-start;
-  overflow-x: auto;
-  scroll-snap-type: x mandatory;
-  overscroll-behavior-x: contain;
-  touch-action: manipulation;
-  scrollbar-width: none;
-}
+.vis-gallery-track { touch-action: pan-y; }
 
-.vis-gallery-track::-webkit-scrollbar { display: none; }
-
-@media (prefers-reduced-motion: no-preference) {
-  .vis-gallery-track {
-    scroll-behavior: smooth;
-    transition: block-size 180ms ease;
-  }
-}
-
-.vis-gallery-slide {
-  flex: 0 0 100%;
-  min-width: 0;
-  scroll-snap-align: center;
-}
+.vis-gallery-slide { min-width: 0; }
+.vis-gallery-slide[hidden] { display: none; }
 
 .vis-gallery-slide > .visual-card { border: 0; border-radius: 0; }
 .vis-gallery .visual-stage { max-inline-size: calc(min(54vh, 520px) * var(--vis-ar, 1.6)); }
@@ -1899,6 +2092,11 @@ a.dg-evidence:hover { text-decoration: underline; }
   width: fit-content;
 }
 
+.zoom-dialog.is-compare-zoom {
+  max-width: min(96vw, 1480px);
+  width: min(96vw, 1360px);
+}
+
 .zoom-dialog-stage {
   position: relative;
   line-height: 0;
@@ -1906,6 +2104,11 @@ a.dg-evidence:hover { text-decoration: underline; }
   overflow: auto;
 }
 
+.zoom-dialog.is-compare-zoom .zoom-dialog-stage { line-height: normal; }
+.zoom-dialog.is-compare-zoom .vis-compare-card { border: 0; border-radius: 0; }
+.zoom-dialog.is-compare-zoom .vis-compare-card[data-compare-mode="slider"] .vis-compare {
+  max-inline-size: calc(76vh * var(--vis-ar, 1.6));
+}
 .zoom-dialog-stage img { display: block; max-width: 100%; height: auto; }
 /* Timeline Diff Cards */
 .hunk-stack { display: flex; flex-direction: column; gap: 1.1rem; margin-top: 0.4rem; }
@@ -2624,6 +2827,10 @@ a.hl-note-lines:hover { text-decoration: underline; }
 }
 
   </style>
+  <link rel="canonical" href="https://t10ko.github.io/unmaze/payments/">
+  <meta name="robots" content="index, follow, max-image-preview:large">
+  <meta property="og:url" content="https://t10ko.github.io/unmaze/payments/">
+  <meta property="og:site_name" content="unmaze">
   <meta name="description" content="See how unmaze traces a backend database migration PR to its admin screen with red-marked screenshots and ship facts.">
   <meta property="og:type" content="website">
   <meta property="og:title" content="unmaze live demo — Backend webhook idempotency PR">
@@ -2852,6 +3059,17 @@ a.hl-note-lines:hover { text-decoration: underline; }
 @media (prefers-reduced-motion: reduce) {
   .unmaze-copy-btn, .unmaze-copy-tip { transition: opacity 120ms linear; }
 }
+.unmaze-about {
+  max-width: 52rem;
+  margin: 2.5rem auto 3rem;
+  padding: 0 1rem;
+  color: var(--muted);
+  font-size: 0.92rem;
+  line-height: 1.6;
+}
+.unmaze-about h2 { color: var(--text); font-size: 1.15rem; margin: 0 0 0.5rem; }
+.unmaze-about a { color: var(--accent); }
+.unmaze-about code { font-size: 0.85em; }
 </style>
   <script defer src="https://cloud.umami.is/script.js" data-website-id="8f325fa6-f8b8-49e1-b546-81314fc410a2"></script>
 </head>
@@ -4258,72 +4476,19 @@ document.addEventListener("click", (event) => {
     return;
   }
 });
-// Scroll-snap screenshot slider galleries: labeled thumbnail strip, prev/next, swipe, and polite status
-const galleryStates = new WeakMap();
-const prefersReducedMotion = () =>
-  Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-const supportsScrollEnd = "onscrollend" in window;
-
-function getGalleryState(gallery) {
-  let state = galleryStates.get(gallery);
-  if (!state) {
-    state = { pendingIdx: null, settledIdx: 0, rafId: 0, fallbackTimer: 0 };
-    galleryStates.set(gallery, state);
-  }
-  return state;
-}
+// Screenshot slider galleries: labeled thumbnail strip, prev/next, arrow keys, swipe, and polite status.
+// Changing slides shows the chosen slide in place; nothing scrolls, so the page stays where the reader left it.
 
 function getGallerySlides(gallery) {
   return Array.from(gallery.querySelectorAll(".vis-gallery-track > .vis-gallery-slide"));
 }
 
-function getNearestGallerySlide(gallery) {
-  const track = gallery.querySelector(".vis-gallery-track");
-  const slides = getGallerySlides(gallery);
-  if (!track || !slides.length) return 0;
-  const scrollLeft = track.scrollLeft;
-  let best = 0;
-  let bestDist = Infinity;
-  slides.forEach((slide, i) => {
-    const dist = Math.abs(slide.offsetLeft - scrollLeft);
-    if (dist < bestDist) {
-      bestDist = dist;
-      best = i;
-    }
-  });
-  return best;
-}
-
-function syncGalleryHeight(gallery, idx) {
-  const track = gallery.querySelector(".vis-gallery-track");
-  const slides = getGallerySlides(gallery);
-  if (!track || !slides[idx]) return;
-  const h = slides[idx].offsetHeight;
-  if (h > 0) track.style.blockSize = `${h}px`;
-}
-
-function syncGalleryControls(gallery, idx) {
-  const tabs = Array.from(gallery.querySelectorAll(".vis-gallery-tab"));
-  const total = tabs.length || getGallerySlides(gallery).length;
-  if (!total) return;
-  gallery.setAttribute("data-active", String(idx));
-  tabs.forEach((tab, i) => {
-    tab.setAttribute("aria-current", i === idx ? "true" : "false");
-  });
-  const counter = gallery.querySelector(".vis-gallery-count");
-  if (counter) counter.textContent = `${idx + 1} / ${total}`;
-  syncGalleryHeight(gallery, idx);
-  const tabsWrap = gallery.querySelector(".vis-gallery-tabs");
-  const activeTab = tabs[idx];
-  if (tabsWrap && activeTab && tabsWrap.scrollWidth > tabsWrap.clientWidth) {
-    const targetLeft = activeTab.offsetLeft - (tabsWrap.clientWidth - activeTab.offsetWidth) / 2;
-    const clamped = Math.max(0, Math.min(targetLeft, tabsWrap.scrollWidth - tabsWrap.clientWidth));
-    if (typeof tabsWrap.scrollTo === "function") {
-      tabsWrap.scrollTo({ left: clamped, behavior: prefersReducedMotion() ? "auto" : "smooth" });
-    } else {
-      tabsWrap.scrollLeft = clamped;
-    }
-  }
+function revealGalleryTab(tabsWrap, tab) {
+  // Arrow keys, prev/next and swipes can land on a tab cut off at the strip's edge; a fully visible tab never moves the strip.
+  const wrapBox = tabsWrap.getBoundingClientRect();
+  const tabBox = tab.getBoundingClientRect();
+  if (tabBox.left < wrapBox.left) tabsWrap.scrollLeft -= wrapBox.left - tabBox.left;
+  else if (tabBox.right > wrapBox.right) tabsWrap.scrollLeft += tabBox.right - wrapBox.right;
 }
 
 function announceGallerySlide(gallery, idx) {
@@ -4336,61 +4501,38 @@ function announceGallerySlide(gallery, idx) {
     : `Slide ${idx + 1} of ${slides.length}`;
 }
 
-function finishGallerySettle(gallery, idx, announce, fromUrl) {
-  const state = getGalleryState(gallery);
-  const changed = idx !== state.settledIdx;
-  state.pendingIdx = null;
-  state.settledIdx = idx;
-  syncGalleryControls(gallery, idx);
-  if (announce && changed) announceGallerySlide(gallery, idx);
-  if (!fromUrl && changed && typeof syncUrlState === "function") syncUrlState(false);
-}
-
 function showGallerySlide(gallery, rawIdx, options = {}) {
   if (!gallery) return;
   const opts = typeof options === "boolean" ? { focusTab: options } : options;
-  const { focusTab = false, instant = false, announce = true, fromUrl = false } = opts;
+  const { focusTab = false, announce = true, fromUrl = false, revealTab = true } = opts;
   const slides = getGallerySlides(gallery);
-  const tabs = Array.from(gallery.querySelectorAll(".vis-gallery-tab"));
-  const track = gallery.querySelector(".vis-gallery-track");
   const total = slides.length;
   if (!total) return;
 
   const idx = ((rawIdx % total) + total) % total;
-  const state = getGalleryState(gallery);
-  syncGalleryControls(gallery, idx);
+  const changed = String(idx) !== gallery.getAttribute("data-active");
+  gallery.setAttribute("data-active", String(idx));
+  slides.forEach((slide, i) => {
+    slide.hidden = i !== idx;
+  });
 
+  const tabs = Array.from(gallery.querySelectorAll(".vis-gallery-tab"));
+  tabs.forEach((tab, i) => {
+    tab.setAttribute("aria-current", i === idx ? "true" : "false");
+  });
+  const counter = gallery.querySelector(".vis-gallery-count");
+  if (counter) counter.textContent = `${idx + 1} / ${total}`;
+  const tabsWrap = gallery.querySelector(".vis-gallery-tabs");
+  if (revealTab && tabsWrap && tabs[idx]) revealGalleryTab(tabsWrap, tabs[idx]);
   if (focusTab && tabs[idx]) {
     try { tabs[idx].focus({ preventScroll: true }); } catch (_) { tabs[idx].focus(); }
   }
 
-  if (track) {
-    const targetLeft = slides[idx].offsetLeft;
-    const useInstant = instant || prefersReducedMotion();
-    const canScroll = track.scrollWidth > track.clientWidth + 1 && Math.abs(track.scrollLeft - targetLeft) > 1;
-    if (canScroll) {
-      state.pendingIdx = idx;
-      if (typeof track.scrollTo === "function") {
-        track.scrollTo({ left: targetLeft, behavior: useInstant ? "instant" : "smooth" });
-      } else {
-        track.scrollLeft = targetLeft;
-      }
-      if (useInstant) {
-        finishGallerySettle(gallery, idx, announce, fromUrl);
-      }
-    } else {
-      track.scrollLeft = targetLeft;
-      finishGallerySettle(gallery, idx, announce, fromUrl);
-    }
-  } else {
-    finishGallerySettle(gallery, idx, announce, fromUrl);
-  }
-
+  if (announce && changed) announceGallerySlide(gallery, idx);
   if (!fromUrl && typeof syncUrlState === "function") syncUrlState(false);
 }
 
 function initGallery(gallery) {
-  const state = getGalleryState(gallery);
   gallery.querySelectorAll("img.vis-thumb[data-thumb-for]").forEach((thumb) => {
     const slide = document.getElementById(thumb.getAttribute("data-thumb-for"));
     if (!slide) return;
@@ -4401,52 +4543,21 @@ function initGallery(gallery) {
 
   const track = gallery.querySelector(".vis-gallery-track");
   if (!track) return;
-
-  const onSettled = () => {
-    const slides = getGallerySlides(gallery);
-    const nearest = getNearestGallerySlide(gallery);
-    if (state.pendingIdx !== null && slides[state.pendingIdx]) {
-      const targetLeft = slides[state.pendingIdx].offsetLeft;
-      if (Math.abs(track.scrollLeft - targetLeft) > 4) {
-        return;
-      }
-      finishGallerySettle(gallery, state.pendingIdx, true, false);
-      return;
-    }
-    finishGallerySettle(gallery, nearest, true, false);
-  };
-
-  track.addEventListener("scroll", () => {
-    if (state.pendingIdx === null && !state.rafId) {
-      state.rafId = window.requestAnimationFrame(() => {
-        state.rafId = 0;
-        const nearest = getNearestGallerySlide(gallery);
-        if (String(nearest) !== gallery.getAttribute("data-active")) {
-          syncGalleryControls(gallery, nearest);
-        }
-      });
-    }
-    if (!supportsScrollEnd) {
-      window.clearTimeout(state.fallbackTimer);
-      state.fallbackTimer = window.setTimeout(onSettled, 120);
-    }
+  // A horizontal touch swipe steps one slide; a drag that starts on a control (such as the compare wipe) stays with it.
+  let swipeStart = null;
+  track.addEventListener("pointerdown", (event) => {
+    const onControl = event.target.closest && event.target.closest("input, button, a, select, textarea");
+    swipeStart = event.pointerType === "touch" && !onControl ? { x: event.clientX, y: event.clientY } : null;
   }, { passive: true });
-
-  const clearPending = () => { state.pendingIdx = null; };
-  track.addEventListener("pointerdown", clearPending, { passive: true });
-  track.addEventListener("touchstart", clearPending, { passive: true });
-  track.addEventListener("wheel", clearPending, { passive: true });
-
-  if (supportsScrollEnd) {
-    track.addEventListener("scrollend", onSettled);
-  }
-
-  const refreshHeight = () => syncGalleryHeight(gallery, Number(gallery.getAttribute("data-active") || "0"));
-  gallery.querySelectorAll(".vis-gallery-slide img").forEach((img) => {
-    if (!img.complete) img.addEventListener("load", refreshHeight, { once: true });
-  });
-  if (window.ResizeObserver) new ResizeObserver(refreshHeight).observe(track);
-  refreshHeight();
+  track.addEventListener("pointercancel", () => { swipeStart = null; }, { passive: true });
+  track.addEventListener("pointerup", (event) => {
+    if (!swipeStart) return;
+    const dx = event.clientX - swipeStart.x;
+    const dy = event.clientY - swipeStart.y;
+    swipeStart = null;
+    if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+    showGallerySlide(gallery, Number(gallery.getAttribute("data-active") || "0") + (dx < 0 ? 1 : -1));
+  }, { passive: true });
 }
 
 document.querySelectorAll(".vis-gallery").forEach(initGallery);
@@ -4455,8 +4566,7 @@ document.addEventListener("keydown", (event) => {
   const tab = event.target && event.target.closest && event.target.closest(".vis-gallery-tab");
   if (!tab) return;
   const gallery = tab.closest(".vis-gallery");
-  const state = getGalleryState(gallery);
-  const current = state.pendingIdx !== null ? state.pendingIdx : Number(gallery.getAttribute("data-active") || "0");
+  const current = Number(gallery.getAttribute("data-active") || "0");
   const total = gallery.querySelectorAll(".vis-gallery-tab").length;
   let next = null;
   if (event.key === "ArrowRight") next = current + 1;
@@ -4471,34 +4581,91 @@ document.addEventListener("keydown", (event) => {
 document.addEventListener("click", (event) => {
   const galleryTab = event.target.closest(".vis-gallery-tab");
   if (galleryTab) {
-    showGallerySlide(galleryTab.closest(".vis-gallery"), Number(galleryTab.getAttribute("data-gallery-index") || "0"));
+    // The reader is pointing at this tab, so the strip stays put even when the tab is partly cut off.
+    showGallerySlide(galleryTab.closest(".vis-gallery"), Number(galleryTab.getAttribute("data-gallery-index") || "0"), {
+      revealTab: false,
+    });
     return;
   }
   const galleryStep = event.target.closest("[data-gallery-step]");
   if (galleryStep) {
     const gallery = galleryStep.closest(".vis-gallery");
-    const state = getGalleryState(gallery);
-    const current = state.pendingIdx !== null ? state.pendingIdx : Number(gallery.getAttribute("data-active") || "0");
+    const current = Number(gallery.getAttribute("data-active") || "0");
     showGallerySlide(gallery, current + Number(galleryStep.getAttribute("data-gallery-step") || "1"));
-    return;
   }
+});
+// Interactive Before vs After compare cards: accessible native range slider + mode switch.
+function syncCompareRange(range) {
+  if (!range) return;
+  const card = range.closest(".vis-compare-card");
+  if (!card) return;
+  const val = Math.max(0, Math.min(100, Number(range.value || 50)));
+  card.style.setProperty("--cmp-pos", `${val}%`);
+  range.setAttribute("aria-valuetext", `${val}% Before, ${100 - val}% After`);
+}
+
+function setCompareMode(card, mode) {
+  if (!card) return;
+  const next = mode === "split" ? "split" : "slider";
+  card.setAttribute("data-compare-mode", next);
+  card.querySelectorAll(".vis-cmp-mode[data-set-mode]").forEach((btn) => {
+    btn.setAttribute("aria-pressed", String(btn.getAttribute("data-set-mode") === next));
+  });
+}
+
+document.querySelectorAll(".vis-cmp-range").forEach(syncCompareRange);
+
+document.addEventListener("input", (event) => {
+  const range = event.target && event.target.closest && event.target.closest(".vis-cmp-range");
+  if (range) syncCompareRange(range);
+});
+
+document.addEventListener("click", (event) => {
+  const modeBtn = event.target.closest(".vis-cmp-mode[data-set-mode]");
+  if (!modeBtn) return;
+  const card = modeBtn.closest(".vis-compare-card");
+  if (card) setCompareMode(card, modeBtn.getAttribute("data-set-mode"));
 });
 const zoomDialog = document.getElementById("zoom-dialog");
 const zoomStage = document.getElementById("zoom-stage");
 const zoomCaption = document.getElementById("zoom-caption");
 
+function openCompareZoom(card) {
+  if (!card || !zoomDialog || typeof zoomDialog.showModal !== "function") return;
+  const clone = card.cloneNode(true);
+  clone.querySelectorAll(".vis-cmp-zoom, .vis-step-jump").forEach((el) => el.remove());
+  clone.querySelectorAll(".vis-cmp-range").forEach((r) => {
+    if (typeof syncCompareRange === "function") syncCompareRange(r);
+  });
+  const titleEl = card.querySelector(".vis-compare-head .vis-badge");
+  zoomDialog.classList.add("is-compare-zoom");
+  zoomStage.replaceChildren(clone);
+  zoomCaption.textContent = titleEl ? titleEl.textContent : "Before vs after";
+  zoomDialog.showModal();
+}
+
 document.addEventListener("click", (event) => {
-  // Visual Zoom Modal
+  // Unified Before vs After Zoom Modal
+  const cmpZoomBtn = event.target.closest(".vis-cmp-zoom");
+  if (cmpZoomBtn) {
+    openCompareZoom(cmpZoomBtn.closest(".vis-compare-card"));
+    return;
+  }
+
+  // Visual Zoom Modal (standalone screenshots, single panes in split mode, E2E GIFs)
   const zoomStageEl = event.target.closest(".visual-card .visual-stage");
   if (zoomStageEl && zoomDialog && typeof zoomDialog.showModal === "function") {
     const card = zoomStageEl.closest(".visual-card");
-    const stage = zoomStageEl;
     const cap = card && card.querySelector(".visual-caption");
-    if (stage) {
-      zoomStage.replaceChildren(...Array.from(stage.childNodes).map((n) => n.cloneNode(true)));
-      zoomCaption.textContent = cap ? cap.textContent : "Visual Reference";
-      zoomDialog.showModal();
+    const isComposite = Boolean(card && card.getAttribute("data-composite-compare") === "true");
+    zoomDialog.classList.toggle("is-compare-zoom", isComposite);
+    const nodes = Array.from(zoomStageEl.childNodes).map((n) => n.cloneNode(true));
+    if (isComposite && card) {
+      card.querySelectorAll('[data-composite-tag="true"]').forEach((lbl) => nodes.push(lbl.cloneNode(true)));
     }
+    zoomStage.replaceChildren(...nodes);
+    zoomCaption.textContent = cap ? cap.textContent : "Visual Reference";
+    zoomDialog.showModal();
     return;
   }
 });

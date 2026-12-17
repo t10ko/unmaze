@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://t10ko.github.io/unmaze/sitemap.xml
