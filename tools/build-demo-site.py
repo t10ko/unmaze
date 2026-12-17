@@ -27,6 +27,7 @@ ASSETS_DIR = REPO_ROOT / "assets"
 HOMEPAGE_REPO = "https://github.com/t10ko/unmaze"
 FEEDBACK_URL = f"{HOMEPAGE_REPO}/issues/new?template=real-pr-feedback.yml"
 SITE_ORIGIN = "https://t10ko.github.io/unmaze"
+GOOGLE_VERIFICATION_FILE = "google338642c2852da72e.html"
 DEFAULT_UMAMI_WEBSITE_ID = "8f325fa6-f8b8-49e1-b546-81314fc410a2"
 
 DEMOS = [
@@ -695,6 +696,10 @@ def write_seo_files(out_dir: Path) -> None:
     """Write robots.txt and sitemap.xml so search engines can discover every demo page."""
     (out_dir / "robots.txt").write_text(
         f"User-agent: *\nAllow: /\n\nSitemap: {SITE_ORIGIN}/sitemap.xml\n", encoding="utf-8"
+    )
+    # Google Search Console ownership verification (HTML file method).
+    (out_dir / GOOGLE_VERIFICATION_FILE).write_text(
+        f"google-site-verification: {GOOGLE_VERIFICATION_FILE}\n", encoding="utf-8"
     )
     urls = "".join(
         f"  <url><loc>{SITE_ORIGIN}/{d['path']}</loc></url>\n" for d in DEMOS
