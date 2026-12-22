@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.22.0 — Red marks that never hide the picture
+
+Red marks on screenshots and recordings now stay off the text and controls a reviewer needs to see, and every picture carries one set of marks.
+
+- **Labels sit on empty space:** the board reads each screenshot's pixels and puts every label on the closest empty spot next to its mark, with a short line when that spot isn't right beside it. Labels no longer cover text, icons or another mark.
+- **Numbers when there's no room:** a picture too full for its labels gets small numbered dots, with the words listed below it, in the zoom view and under each side of a before/after card.
+- **Thin outlines that hug the element:** outlines are thinner and move off nearby text instead of cutting through it.
+- **Recordings follow the same rules (`mark.js`):** labels in GIFs avoid the page's real text, pictures and controls, marks show above open dialogs, and a later mark can't scroll the page under an earlier one.
+- **One set of marks per picture:** `take-gif --marks` saves where each mark is, and `extract-frames` exports the frame *before* the marks were drawn together with those exact places as `annotations`. Pictures that only exist with marks use `"marks_in_picture": true`; adding a second set is an error.
+- **Build check:** `build_artifact.py` exits with code `2` when even a number would hide something, and warns when it can't read a picture's pixels (non-PNG pictures need `ffmpeg`).
+- **Works on Python 3.9 again:** one line added in 0.21.0 needed Python 3.12 and stopped the build on older versions.
+
 ## 0.21.1 — Steady screenshot carousel
 
 Picking a slide in a review board's screenshot carousel now swaps it in place, so the page, the carousel and its thumbnail strip stay where the reader left them.

@@ -1,0 +1,64 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>
+  body { margin: 0; font: 14px system-ui; }
+  table { border-collapse: collapse; width: 100%; }
+  td { padding: 4px 8px; border-bottom: 1px solid #ddd; }
+  .banner { margin: 8px; padding: 10px; width: 500px; background: #fff4cc; }
+  .bar { height: 6px; margin-top: 8px; background: #d90; }
+  dialog { width: 420px; padding: 20px; }
+  .dense { font-size: 12px; line-height: 14px; word-break: break-all; }
+</style>
+<div id="main"></div>
+<script src="mark.js"></script>
+<script>
+  const main = document.getElementById("main");
+  const check = (ok, message) => { if (!ok) throw new Error(message); };
+  const overlap = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+  const tags = () => [...document.querySelectorAll(".um-tag")];
+  function words() {
+    const out = [];
+    const walker = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
+    const range = document.createRange();
+    while (walker.nextNode()) {
+      if (!walker.currentNode.data.trim()) continue;
+      range.selectNodeContents(walker.currentNode);
+      out.push(...range.getClientRects());
+    }
+    return [...out, ...[...main.querySelectorAll(".bar, input")].map((el) => el.getBoundingClientRect())];
+  }
+  function covered() {
+    const page = words();
+    return tags().some((t) => page.some((w) => overlap(t.getBoundingClientRect(), w)));
+  }
+  const mark = (items) => JSON.parse(window.__unmazeMark(items));
+  const result = document.createElement("pre");
+  result.id = "result";
+  try {
+    main.innerHTML = `<div id="banner"><div class="banner">Add $12.50 more<div class="bar"></div></div></div><table>${
+      Array.from({ length: 12 }, (_, i) => `<tr id="r${i}"><td>Rule ${i}<td><b>Open</b><td>Nov ${i + 1}</tr>`).join("")}</table>`;
+    let out = mark([{ sel: "#banner", label: "Amount left" }, { sel: "#r3 b", label: "Now open" }, { sel: "#r4 b", label: "Second" }]);
+    check(out.drawn === 3 && !out.numbered && out.marks[0].label === "Amount left", "marks reported");
+    check(tags().length === 3 && !covered(), "labels sit on empty space");
+    const banner = document.querySelector(".banner").getBoundingClientRect();
+    check(Math.abs((out.marks[0].x / 100) * innerWidth - banner.left) < 9, "the outline follows what is drawn");
+    mark([{ text: "Rule 5", label: "By text" }]);
+    check(document.querySelectorAll(".unmaze-mark").length === 1, "a second call replaces the first");
+    window.__unmazeUnmark();
+    check(!document.querySelector(".unmaze-mark"), "unmark removes everything");
+
+    main.innerHTML = '<dialog><h2 id="t">Testing</h2><label>Name *</label><br><input id="n" value="acme"></dialog>';
+    main.querySelector("dialog").showModal();
+    mark([{ sel: "#t", label: "Title" }, { sel: "#n", label: "Name kept" }]);
+    check(!covered() && document.querySelector(".unmaze-mark").matches(":popover-open"), "marks show above an open dialog");
+
+    main.innerHTML = `<div class="dense">${"wordword ".repeat(500)}<b id="x">TARGET</b> ${"wordword ".repeat(900)}</div>`;
+    out = mark([{ sel: "#x", label: "No room for this" }]);
+    check(out.numbered && out.covers && tags()[0].textContent === "1", "a full page gets a number and says it covers something");
+    window.__unmazeUnmark();
+    result.textContent = "PASS";
+  } catch (error) {
+    result.textContent = error.stack;
+  }
+  document.body.replaceChildren(result);
+</script>

@@ -1,0 +1,20 @@
+{
+  "numbered": false,
+  "marks": [
+    {
+      "kind": "box",
+      "x": 2.8,
+      "y": 21.6,
+      "w": 61.7,
+      "h": 9.6,
+      "label": "Second sentence"
+    },
+    {
+      "kind": "box",
+      "x": 68.3,
+      "y": 39.9,
+      "w": 26.8,
+      "h": 4.2
+    }
+  ]
+}

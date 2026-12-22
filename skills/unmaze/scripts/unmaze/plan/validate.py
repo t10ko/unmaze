@@ -77,8 +77,9 @@ def validate_and_normalize_plan(
             f"(max {MAX_OVERVIEW_VISUALS}). Keep the overview slider focused on the main screens and "
             f"states this PR changes, and leave extra detail crops inside their steps."
         )
+    visual_warnings: list[str] = []
     total_annotated_visuals = validate_visuals_list(
-        overview.get("visuals"), "overview", errors, search_dirs=search_dirs
+        overview.get("visuals"), "overview", errors, search_dirs=search_dirs, warnings=visual_warnings
     )
 
     steps = plan.get("steps")
@@ -140,7 +141,7 @@ def validate_and_normalize_plan(
             )
         step["layer"] = layer
         total_annotated_visuals += validate_visuals_list(
-            step.get("visuals"), f"steps[{sid}]", errors, search_dirs=search_dirs
+            step.get("visuals"), f"steps[{sid}]", errors, search_dirs=search_dirs, warnings=visual_warnings
         )
 
         raw_specs = step.get("hunk_ids")
@@ -373,4 +374,5 @@ def validate_and_normalize_plan(
 
     plan["_row_step_order"] = row_step_order
     plan["_total_annotated_visuals"] = total_annotated_visuals
+    plan["_visual_warnings"] = visual_warnings
     return plan

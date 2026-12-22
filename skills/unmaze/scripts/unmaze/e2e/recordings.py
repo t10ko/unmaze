@@ -9,10 +9,17 @@ import subprocess
 import time
 from typing import Any
 
+from unmaze.e2e.mark_files import load_marks, marks_path, parse_marks
 from unmaze.e2e.runs import run_dir
 from unmaze.e2e.scenarios import load_plan
 from unmaze.images import gif_dimensions, gif_duration_ms
 from unmaze.json_files import read_json, write_json
+
+
+SCAN_WIDTH = 800
+SCAN_FRAMES = 60
+# Fewer red pixels than this between two frames is noise, not a mark.
+MARK_PIXELS = 60
 
 
 def gif_names(sid: str, entry: dict[str, Any]) -> tuple[list[str], list[str]]:
@@ -62,6 +69,9 @@ def missing_gifs(repo: str, branch: str | None, ids: list[str]) -> dict[str, dic
             "missing": [g for g in after if not fresh(g)],
             "missing_before": [g for g in before if not fresh(g, g in reused.get(sid, set()))],
         }
+        unmarked = [g for g in after if fresh(g) and load_marks(folder / "media" / g) is None]
+        if unmarked:
+            out[sid]["without_marks"] = unmarked
     return out
 
 
@@ -81,8 +91,17 @@ def before_done(repo: str, branch: str | None, sid: str, base_sha: str) -> list[
     return []
 
 
-def take_gif(repo: str, branch: str | None, name: str, downloads: Path, max_age: float) -> Path:
-    """Move the newest `<name>` (or a browser-renamed `<stem> (1).gif`) from Downloads into media/."""
+def take_gif(
+    repo: str, branch: str | None, name: str, downloads: Path, max_age: float, marks: str | None = None
+) -> Path:
+    """Move the newest `<name>` (or a browser-renamed `<stem> (1).gif`) from Downloads into media/.
+
+    `marks` is what `__unmazeMark` returned; it's saved next to the GIF so the guide knows where the marks are.
+    """
+    try:
+        saved = parse_marks(marks) if marks is not None else None
+    except ValueError as exc:
+        raise SystemExit(f"Error: --marks: {exc}") from None
     stem = Path(name).stem
     now = time.time()
     candidates = [
@@ -98,6 +117,10 @@ def take_gif(repo: str, branch: str | None, name: str, downloads: Path, max_age:
     media.mkdir(parents=True, exist_ok=True)
     target = media / name
     shutil.move(str(newest), target)
+    # Marks of an earlier take would point at the wrong places.
+    marks_path(target).unlink(missing_ok=True)
+    if saved is not None:
+        write_json(marks_path(target), saved)
     return target
 
 
@@ -199,10 +222,64 @@ def combine_compare(repo: str, branch: str | None, ids: list[str] | None = None)
     return {"ok": not errors, "ffmpeg": True, "combined": combined, "errors": errors}
 
 
+def _red_count(frame: bytes) -> int:
+    """Clearly red pixels. A thin outline blends with the page when a recording is scaled down, so any red counts."""
+    return sum(1 for r, g, b in zip(frame[0::3], frame[1::3], frame[2::3]) if r > 140 and r - g > 80 and r - b > 80)
+
+
+def _changed_share(a: bytes, b: bytes) -> float:
+    changed = sum(1 for p, q in zip(a[1::3], b[1::3]) if p - q > 40 or q - p > 40)
+    return changed / max(1, len(a) // 3)
+
+
+def clean_frame(ffmpeg: str, gif: Path) -> tuple[int, bool]:
+    """The last frame before the red marks were drawn: `(frame index, found)`.
+
+    `found` is false when no such frame shows the same screen; the index is then the last frame, marks and all.
+    """
+    dims = gif_dimensions(gif.read_bytes())
+    if not dims:
+        return -1, False
+    width = min(SCAN_WIDTH, dims[0])
+    height = max(1, round(dims[1] * width / dims[0]))
+    # One output frame per GIF frame, however long each is shown; older ffmpeg only knows `-vsync`.
+    for once in (["-fps_mode", "passthrough"], ["-vsync", "0"]):
+        res = subprocess.run(
+            [ffmpeg, "-hide_banner", "-loglevel", "error", "-i", str(gif),
+             "-vf", f"scale={width}:{height}:flags=neighbor", *once,
+             "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"],
+            capture_output=True, timeout=60, check=False,
+        )
+        if res.returncode == 0:
+            break
+    size = width * height * 3
+    count = len(res.stdout) // size
+    if res.returncode != 0 or not count:
+        return -1, False
+    frames = [res.stdout[i * size : (i + 1) * size] for i in range(count)]
+    last = frames[-1]
+    red = _red_count(last)
+    if red < MARK_PIXELS:
+        return count - 1, True
+    seen = {last}
+    for i in range(count - 2, max(-1, count - 2 - SCAN_FRAMES), -1):
+        if frames[i] in seen:
+            continue
+        seen.add(frames[i])
+        if red - _red_count(frames[i]) >= MARK_PIXELS:
+            # A frame from before the result showed up is clean too, but it's the wrong screen.
+            return (i, True) if _changed_share(frames[i], last) < 0.06 else (count - 1, False)
+    return count - 1, False
+
+
 def extract_frames(
     repo: str, branch: str | None, out_dir: Path, ids: list[str] | None = None
 ) -> dict[str, Any]:
-    """Export the resting (last) frame of saved E2E before/after GIFs as PNGs for review-board reuse."""
+    """Export the resting frame of saved E2E before/after GIFs as PNGs for review-board reuse.
+
+    Each picture is the frame before the red marks, with the marks' saved places as `annotations`, so
+    the board draws them once. `marks_in_picture` is true when only a frame with the marks exists.
+    """
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
         return {"ok": False, "ffmpeg": False, "reason": "ffmpeg not found", "frames": []}
@@ -211,7 +288,7 @@ def extract_frames(
     plan = load_plan(folder)
     out_dir.mkdir(parents=True, exist_ok=True)
     wanted = set(ids or [])
-    frames: list[dict[str, str]] = []
+    frames: list[dict[str, Any]] = []
     errors: list[str] = []
     for sid, entry in plan.items():
         if wanted and sid not in wanted:
@@ -228,15 +305,24 @@ def extract_frames(
                 if not src.is_file():
                     continue
                 dst = out_dir / f"{sid}-step{step_idx}-{role}.png"
+                saved = load_marks(src)
+                index, found = clean_frame(ffmpeg, src)
+                # Nothing was marked (the element isn't there yet in the old version): the last frame is clean.
+                found = found or (saved is not None and not saved["marks"])
+                pick = ["-vf", f"select=eq(n\\,{index})", "-frames:v", "1"] if index >= 0 else []
                 res = subprocess.run(
-                    [ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-i", str(src), "-update", "1", str(dst)],
+                    [ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-i", str(src), *pick, "-update", "1", str(dst)],
                     capture_output=True,
                     text=True,
                     timeout=60,
                     check=False,
                 )
                 if res.returncode == 0 and dst.is_file():
-                    frames.append({"scenario": sid, "step": str(step_idx), "role": role, "png": str(dst)})
+                    frames.append({
+                        "scenario": sid, "step": str(step_idx), "role": role, "png": str(dst),
+                        "marks_in_picture": not found,
+                        "annotations": saved["marks"] if saved and found else [],
+                    })
                 else:
                     errors.append(f"{gif_name}: {(res.stderr or 'ffmpeg failed').strip()}")
     return {"ok": not errors, "ffmpeg": True, "frames": frames, "errors": errors}

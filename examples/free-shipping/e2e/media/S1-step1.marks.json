@@ -1,0 +1,20 @@
+{
+  "numbered": false,
+  "marks": [
+    {
+      "kind": "box",
+      "x": 2.8,
+      "y": 21.6,
+      "w": 61.7,
+      "h": 12.2,
+      "label": "Amount left"
+    },
+    {
+      "kind": "box",
+      "x": 68.3,
+      "y": 39.9,
+      "w": 26.8,
+      "h": 4.2
+    }
+  ]
+}

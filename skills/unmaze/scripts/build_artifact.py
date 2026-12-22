@@ -228,6 +228,9 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Plan validation error:\n{exc}", file=sys.stderr)
         return 2
 
+    for warning in validated_plan.get("_visual_warnings") or []:
+        print(f"Warning: {warning}", file=sys.stderr)
+
     activity = None
     activity_path = Path(args.activity) if args.activity else manifest_path.resolve().parent / "pr-activity.json"
     if activity_path.exists():

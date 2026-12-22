@@ -10,7 +10,7 @@
   "plugins": [
     {
       "name": "unmaze",
-      "version": "0.21.1",
+      "version": "0.22.0",
       "description": "Human code review guides for AI-written pull requests: turn any medium or large GitHub PR or diff into a step-by-step review guide with notes on tricky code, clickable repo terms, approvals, checks and comments.",
       "source": "./"
     }

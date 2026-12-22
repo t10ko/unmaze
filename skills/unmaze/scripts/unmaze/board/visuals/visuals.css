@@ -178,6 +178,7 @@
   background: transparent;
 }
 .vis-compare-card[data-compare-mode="slider"] .vis-cmp-pane > .visual-head,
+.vis-compare-card[data-compare-mode="slider"] .vis-cmp-pane > .mark-key,
 .vis-compare-card[data-compare-mode="slider"] .vis-cmp-pane > .visual-caption {
   display: none;
 }
@@ -318,6 +319,7 @@
   line-height: 1.45;
 }
 .vis-cmp-cap .vis-role-badge { flex-shrink: 0; }
+.vis-cmp-cap .mark-key { padding: 0; border: 0; background: none; }
 
 /* Side-by-side mode: hide slider chrome and show both cards cleanly */
 .vis-compare-card[data-compare-mode="split"] .vis-cmp-tag,
@@ -486,6 +488,35 @@
   .vis-gallery-tab { inline-size: 8rem; }
 }
 .visual-overlay { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; pointer-events: none; }
+/* Words for numbered red marks, used when a picture has no room for them. */
+.mark-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.9rem;
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  list-style: none;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.82rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.mark-key li { display: inline-flex; align-items: baseline; gap: 0.35rem; margin: 0; }
+.mark-num {
+  flex-shrink: 0;
+  min-inline-size: 1.25rem;
+  padding-inline: 0.2rem;
+  border-radius: 999px;
+  background: #e11d48;
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1.25rem;
+  text-align: center;
+}
+.zoom-dialog .modal-title .mark-key { padding: 0.35rem 0 0; border: 0; background: none; }
 .visual-caption {
   padding: 0.5rem 0.75rem;
   font-size: 0.82rem;

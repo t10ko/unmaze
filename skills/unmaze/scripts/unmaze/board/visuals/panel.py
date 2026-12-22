@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import math
 import re
 from pathlib import Path
 from typing import Any
@@ -11,6 +10,8 @@ from unmaze.board.assets import render_template
 from unmaze.board.concepts.prose import fmt_prose
 from unmaze.images import resolve_visual_asset
 from unmaze.markup import esc, safe_http_url
+from unmaze.marks import lay_out_marks, mark_key_html
+from unmaze.pixels import load_canvas
 from unmaze.plan.concepts import strip_concept_markup
 from unmaze.plan.schema import VALID_VISUAL_ROLES
 from unmaze.plan.visuals import MAX_OVERVIEW_VISUALS
@@ -21,109 +22,9 @@ GALLERY_MIN_VISUALS = 3
 OVERVIEW_GALLERY_MIN_VISUALS = 2
 
 
-def _clamp(val: float, lo: float, hi: float) -> float:
-    return max(lo, min(hi, val))
-
-
-def _render_svg_label_pill(cx: float, cy: float, text: str, vh: float) -> str:
-    clean = text.strip()
-    if not clean:
-        return ""
-    est_w = max(48.0, len(clean) * 7.6 + 20.0)
-    pill_h = 24.0
-    half_w = est_w / 2.0
-    clamped_cx = _clamp(cx, half_w + 6.0, 1000.0 - half_w - 6.0)
-    clamped_cy = _clamp(cy, pill_h / 2.0 + 6.0, vh - pill_h / 2.0 - 6.0)
-    return (
-        f'<g class="ann-label">'
-        f'<rect x="{clamped_cx - half_w:.1f}" y="{clamped_cy - pill_h / 2.0:.1f}" '
-        f'width="{est_w:.1f}" height="{pill_h:.1f}" rx="6" fill="#e11d48" stroke="#ffffff" stroke-width="2"/>'
-        f'<text x="{clamped_cx:.1f}" y="{clamped_cy + 4.5:.1f}" text-anchor="middle" '
-        f'fill="#ffffff" font-size="13" font-weight="700" '
-        f'font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, sans-serif">{esc(clean)}</text>'
-        f"</g>"
-    )
-
-
 def render_annotations_svg(annotations: list[dict[str, Any]], width: int, height: int) -> str:
-    if not annotations:
-        return ""
-    vh = max(120.0, round(1000.0 * float(height) / max(1.0, float(width)), 2))
-    shapes: list[str] = []
-    labels: list[str] = []
-
-    for ann in annotations:
-        kind = str(ann.get("kind") or "circle").lower()
-        label = str(ann.get("label") or "").strip()
-
-        if kind == "circle":
-            cx = float(ann.get("x", 50.0)) * 10.0
-            cy = float(ann.get("y", 50.0)) * vh / 100.0
-            if "rx" in ann or "ry" in ann:
-                rx = max(12.0, float(ann.get("rx", ann.get("r", 7.0))) * 10.0)
-                ry = max(12.0, float(ann.get("ry", ann.get("r", 7.0))) * vh / 100.0)
-            else:
-                r = max(14.0, float(ann.get("r", 6.5)) * 10.0)
-                rx, ry = r, r
-            shapes.append(
-                f'<ellipse cx="{cx:.1f}" cy="{cy:.1f}" rx="{rx:.1f}" ry="{ry:.1f}" '
-                f'fill="rgba(225, 29, 72, 0.08)" stroke="#ffffff" stroke-width="7.5"/>'
-                f'<ellipse cx="{cx:.1f}" cy="{cy:.1f}" rx="{rx:.1f}" ry="{ry:.1f}" '
-                f'fill="none" stroke="#e11d48" stroke-width="4"/>'
-            )
-            if label:
-                lbl_y = cy - ry - 18.0 if cy - ry > 34.0 else cy + ry + 18.0
-                labels.append(_render_svg_label_pill(cx, lbl_y, label, vh))
-
-        elif kind == "box":
-            x = float(ann.get("x", 10.0)) * 10.0
-            y = float(ann.get("y", 10.0)) * vh / 100.0
-            w = max(20.0, float(ann.get("w", 25.0)) * 10.0)
-            h = max(18.0, float(ann.get("h", 15.0)) * vh / 100.0)
-            shapes.append(
-                f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="8" '
-                f'fill="rgba(225, 29, 72, 0.06)" stroke="#ffffff" stroke-width="7.5"/>'
-                f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="8" '
-                f'fill="none" stroke="#e11d48" stroke-width="4"/>'
-            )
-            if label:
-                lbl_y = y - 16.0 if y > 32.0 else y + h + 18.0
-                labels.append(_render_svg_label_pill(x + w / 2.0, lbl_y, label, vh))
-
-        elif kind == "arrow":
-            x1 = float(ann.get("from_x", 25.0)) * 10.0
-            y1 = float(ann.get("from_y", 25.0)) * vh / 100.0
-            x2 = float(ann.get("to_x", 50.0)) * 10.0
-            y2 = float(ann.get("to_y", 50.0)) * vh / 100.0
-            dx, dy = x2 - x1, y2 - y1
-            dist = math.hypot(dx, dy)
-            if dist < 4.0:
-                continue
-            ux, uy = dx / dist, dy / dist
-            px, py = -uy, ux
-            head_len = min(22.0, max(13.0, dist * 0.28))
-            head_w = head_len * 0.54
-            bx, by = x2 - ux * head_len, y2 - uy * head_len
-            pts = (
-                f"{x2:.1f},{y2:.1f} "
-                f"{bx + px * head_w:.1f},{by + py * head_w:.1f} "
-                f"{bx - px * head_w:.1f},{by - py * head_w:.1f}"
-            )
-            shapes.append(
-                f'<line x1="{x1:.1f}" y1="{y1:.1f}" x2="{bx:.1f}" y2="{by:.1f}" '
-                f'stroke="#ffffff" stroke-width="8" stroke-linecap="round"/>'
-                f'<polygon points="{pts}" fill="#ffffff" stroke="#ffffff" stroke-width="5" stroke-linejoin="round"/>'
-                f'<line x1="{x1:.1f}" y1="{y1:.1f}" x2="{bx:.1f}" y2="{by:.1f}" '
-                f'stroke="#e11d48" stroke-width="4.2" stroke-linecap="round"/>'
-                f'<polygon points="{pts}" fill="#e11d48"/>'
-            )
-            if label:
-                labels.append(_render_svg_label_pill(x1 - ux * 14.0, y1 - uy * 16.0, label, vh))
-
-    return (
-        f'<svg class="visual-overlay" viewBox="0 0 1000 {vh}" aria-hidden="true">'
-        f'{"".join(shapes)}{"".join(labels)}</svg>'
-    )
+    """The overlay alone, for a picture whose pixels aren't at hand."""
+    return lay_out_marks(annotations, width, height, None).svg
 
 
 def _visual_src_key(vis: dict[str, Any]) -> str:
@@ -223,7 +124,7 @@ def _render_visual_card_html(
     else:
         alt_text = f"{source_label} screenshot"
 
-    overlay_svg = render_annotations_svg(annotations, w, h)
+    marks = lay_out_marks(annotations, w, h, load_canvas(resolved_src))
     is_remote = resolved_src.startswith(("http://", "https://"))
     loading_attr = (
         ' fetchpriority="high"'
@@ -261,7 +162,8 @@ def _render_visual_card_html(
             width=w,
             height=h,
             loading=loading_attr,
-            annotations=overlay_svg,
+            annotations=marks.svg,
+            mark_key=mark_key_html(marks.key),
             caption=cap_html,
         ),
         "figure",
@@ -312,6 +214,23 @@ def _render_gallery_html(
         f'<p class="visually-hidden vis-gallery-status" role="status" aria-live="polite"></p>'
         f"</section>"
     )
+
+
+def compare_captions_html(before: str, after: str) -> str:
+    """What each side of a compare card shows, for the slider, which hides each side's own caption."""
+    rows = "".join(
+        f'<div class="vis-cmp-cap"><span class="vis-role-badge vis-role-{role}">{role.capitalize()}</span>'
+        f'<div class="vis-cmp-cap-body">{body}</div></div>'
+        for role, body in (("before", before), ("after", after))
+        if body
+    )
+    return f'<div class="vis-cmp-captions">{rows}</div>' if rows else ""
+
+
+def _visual_mark_key(vis: dict[str, Any], search_dirs: list[Path]) -> str:
+    src, w, h = resolve_visual_asset(vis, search_dirs=search_dirs)
+    annotations = [a for a in (vis.get("annotations") or []) if isinstance(a, dict)]
+    return mark_key_html(lay_out_marks(annotations, w, h, load_canvas(src)).key)
 
 
 def _render_compare_pair_html(
@@ -371,20 +290,11 @@ def _render_compare_pair_html(
         f'{step_link}</div></div>'
     )
 
-    b_cap = str(before_vis.get("caption") or "").strip()
-    a_cap = str(after_vis.get("caption") or "").strip()
-    cap_rows: list[str] = []
-    if b_cap:
-        cap_rows.append(
-            f'<p class="vis-cmp-cap"><span class="vis-role-badge vis-role-before">Before</span>'
-            f'<span>{fmt_prose(b_cap, concept_lookup)}</span></p>'
-        )
-    if a_cap:
-        cap_rows.append(
-            f'<p class="vis-cmp-cap"><span class="vis-role-badge vis-role-after">After</span>'
-            f'<span>{fmt_prose(a_cap, concept_lookup)}</span></p>'
-        )
-    captions_html = f'<div class="vis-cmp-captions">{"".join(cap_rows)}</div>' if cap_rows else ""
+    captions = []
+    for vis in (before_vis, after_vis):
+        text = str(vis.get("caption") or "").strip()
+        captions.append((f"<span>{fmt_prose(text, concept_lookup)}</span>" if text else "") + _visual_mark_key(vis, search_dirs))
+    captions_html = compare_captions_html(*captions)
 
     stage_controls = (
         '<span class="vis-cmp-tag is-before" aria-hidden="true">Before</span>'

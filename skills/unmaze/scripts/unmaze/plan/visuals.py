@@ -6,6 +6,8 @@ from pathlib import Path
 from typing import Any
 
 from unmaze.images import resolve_visual_asset
+from unmaze.marks import lay_out_marks
+from unmaze.pixels import load_canvas
 from unmaze.plan.schema import VALID_ANNOTATION_KINDS, VALID_VISUAL_ROLES
 
 
@@ -19,6 +21,7 @@ def validate_visuals_list(
     errors: list[str],
     *,
     search_dirs: list[Path] | None = None,
+    warnings: list[str] | None = None,
 ) -> int:
     """Validate visuals array and return count of annotated raster/vector screenshot cards."""
     if visuals is None:
@@ -58,6 +61,18 @@ def validate_visuals_list(
                     f"Save screenshots into `$WORK_DIR/visuals/` before compiling."
                 )
         anns = vis.get("annotations")
+        burned_in = vis.get("marks_in_picture") is True
+        if vis.get("marks_in_picture") not in (None, True, False):
+            errors.append(f"`{owner_name}.visuals[{v_idx}].marks_in_picture` must be true or false.")
+        if burned_in and anns:
+            errors.append(
+                f"`{owner_name}.visuals[{v_idx}]` (`{raw_src}`) already shows its red marks (`marks_in_picture`) and adds "
+                f"`annotations[]` on top. Keep one set: use a picture without marks, or drop `annotations`."
+            )
+            continue
+        if burned_in and has_src:
+            annotated_count += src_ok
+            continue
         if has_src and (not isinstance(anns, list) or len(anns) == 0):
             errors.append(
                 f"`{owner_name}.visuals[{v_idx}]` attaches screenshot `{raw_src}` with zero red marks! "
@@ -69,6 +84,7 @@ def validate_visuals_list(
             if not isinstance(anns, list):
                 errors.append(f"`{owner_name}.visuals[{v_idx}].annotations` must be an array.")
                 continue
+            known_errors = len(errors)
             for a_idx, ann in enumerate(anns):
                 if not isinstance(ann, dict):
                     errors.append(f"`{owner_name}.visuals[{v_idx}].annotations[{a_idx}]` must be an object.")
@@ -91,4 +107,25 @@ def validate_visuals_list(
                         )
             if has_src and src_ok and len(anns) > 0:
                 annotated_count += 1
+                if search_dirs is not None and len(errors) == known_errors:
+                    _check_marks(vis, f"{owner_name}.visuals[{v_idx}]", search_dirs, errors, warnings)
     return annotated_count
+
+
+def _check_marks(
+    vis: dict[str, Any], where: str, search_dirs: list[Path], errors: list[str], warnings: list[str] | None
+) -> None:
+    """Fail a picture whose labels can't be placed without hiding something, even as numbers."""
+    src, width, height = resolve_visual_asset(vis, search_dirs=search_dirs)
+    layout = lay_out_marks(vis["annotations"], width, height, load_canvas(src))
+    if layout.covered:
+        errors.append(
+            f"`{where}` (`{vis['src']}`) has no empty spot for {', '.join(repr(c) for c in layout.covered)}: even a "
+            f"number would hide part of the picture or another mark. Crop the picture less tightly, mark fewer "
+            f"things on it, or split the marks over two pictures."
+        )
+    elif not layout.checked and any(a.get("label") for a in vis["annotations"]) and warnings is not None:
+        warnings.append(
+            f"`{where}` (`{vis['src']}`): couldn't read the picture's pixels, so its labels are numbers with the words "
+            f"below, and nothing checked what they cover. Save it as PNG or install ffmpeg."
+        )

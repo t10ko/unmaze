@@ -17,6 +17,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const APP = pathToFileURL(join(HERE, "app", "cart.html")).href;
 const MEDIA = join(HERE, "media");
+// The same red marks unmaze:e2e draws in a real run.
+const MARK_JS = readFileSync(join(HERE, "../../../skills/e2e/scripts/mark.js"), "utf8");
 const CHROME = process.env.CHROME_BIN || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const VIEW = { width: 1200, height: 720 };
 const GIF_WIDTH = 760;
@@ -78,10 +80,6 @@ const OVERLAY = `
       .e2e-ripple { position: fixed; z-index: 99998; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%;
         border: 3px solid #e8590c; pointer-events: none; animation: e2e-ripple .6s ease-out forwards; }
       @keyframes e2e-ripple { from { transform: scale(.4); opacity: 1; } to { transform: scale(1.6); opacity: 0; } }
-      .e2e-mark { position: fixed; z-index: 99996; box-sizing: border-box; border: 4px solid #e03131; border-radius: 10px; pointer-events: none;
-        box-shadow: 0 0 0 3px rgba(224,49,49,.18); }
-      .e2e-mark-label { position: absolute; top: -30px; left: -4px; padding: 3px 9px; border-radius: 7px; background: #e03131;
-        color: #fff; font: 700 14px/1.3 -apple-system, sans-serif; white-space: nowrap; }
       #e2e-caption { position: fixed; z-index: 99997; left: 50%; bottom: 18px; transform: translateX(-50%); max-width: 80%;
         padding: 9px 16px; border-radius: 10px; background: rgba(20,20,20,.86); color: #fff; font: 600 16px/1.35 -apple-system, sans-serif; }
     \`;
@@ -97,21 +95,6 @@ const OVERLAY = `
       move(x, y) { cursor.style.transform = "translate(" + x + "px," + y + "px)"; },
       ripple(x, y) { const r = document.createElement("div"); r.className = "e2e-ripple"; r.style.left = x + "px"; r.style.top = y + "px"; document.body.appendChild(r); setTimeout(() => r.remove(), 700); },
       say(text) { caption.textContent = text; caption.style.display = text ? "block" : "none"; },
-      // Red boxes (with an optional short label) around what the reviewer should look at.
-      mark(items) {
-        for (const { sel, label } of items) {
-          const el = document.querySelector(sel);
-          if (!el) continue;
-          const r = el.getBoundingClientRect();
-          if (r.width < 2 || r.height < 2) continue;
-          const box = document.createElement("div");
-          box.className = "e2e-mark";
-          Object.assign(box.style, { left: r.left - 10 + "px", top: r.top - 9 + "px", width: r.width + 20 + "px", height: r.height + 18 + "px" });
-          if (label) { const tag = document.createElement("span"); tag.className = "e2e-mark-label"; tag.textContent = label; box.appendChild(tag); }
-          document.body.appendChild(box);
-        }
-      },
-      unmark() { document.querySelectorAll(".e2e-mark").forEach((m) => m.remove()); },
     };
     window.__e2e.move(${VIEW.width - 140}, ${VIEW.height - 120});
   })();
@@ -133,6 +116,7 @@ function browser(send) {
       await send("Page.reload", {});
       await sleep(500);
       await js(OVERLAY);
+      await js(MARK_JS);
     },
     async startRecording(caption) {
       await js(`window.__e2e.say(${JSON.stringify(caption)})`);
@@ -161,8 +145,13 @@ function browser(send) {
       rmSync(dir, { recursive: true, force: true });
       await js(`window.__e2e.say("")`);
     },
-    async mark(items) { await js(`window.__e2e.mark(${JSON.stringify(items || [])})`); },
-    async unmark() { await js(`window.__e2e.unmark()`); },
+    // The marks' exact places are saved next to the GIF, like `e2e_runs.py take-gif --marks` does.
+    async mark(items, gif) {
+      await sleep(300);
+      const { numbered, marks } = JSON.parse(await js(`window.__unmazeMark(${JSON.stringify(items || [])})`));
+      writeFileSync(join(MEDIA, gif.replace(/\.gif$/, ".marks.json")), JSON.stringify({ numbered, marks }, null, 2) + "\n");
+    },
+    async unmark() { await js(`window.__unmazeUnmark()`); },
     async click(selector) {
       const box = await js(`(() => { const el = document.querySelector(${JSON.stringify(selector)});
         if (!el) return null; el.scrollIntoView({ block: "center" }); const r = el.getBoundingClientRect();
@@ -323,7 +312,7 @@ async function main() {
         const gif = `${sc.id}-step${i + 1}.gif`;
         await b.startRecording(step.action);
         await step.run(b);
-        await b.mark(step.mark);
+        await b.mark(step.mark, gif);
         const seen = await b.read();
         await b.stopRecording(gif);
         await b.unmark();
@@ -340,7 +329,7 @@ async function main() {
           const gif = `${sc.id}-step${i + 1}-before.gif`;
           await b.startRecording(step.action);
           await step.run(b);
-          await b.mark(step.mark);
+          await b.mark(step.mark, gif);
           await b.stopRecording(gif);
           await b.unmark();
           steps[i].before_gif = `media/${gif}`;

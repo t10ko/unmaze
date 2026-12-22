@@ -10,6 +10,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+from unmaze.e2e.mark_files import number_key
 from unmaze.images import gif_dimensions
 from unmaze.json_files import read_json
 
@@ -75,6 +76,7 @@ def _load_gif(rel: str, base_dir: Path, where: str, key: str, errors: list[str])
         "name": gif_path.name,
         "sha256": hashlib.sha256(data).hexdigest(),
         "size": gif_dimensions(data),
+        "key": number_key(gif_path),
     }
 
 
@@ -166,6 +168,11 @@ def _validate(raw: Any, base_dir: Path, errors: list[str]) -> dict[str, Any]:
                     _opt_str(st, "compare_gif", st_where, errors), base_dir, st_where, "compare_gif", errors
                 ),
             }
+            if step["compare_gif"]:
+                stem = re.sub(r"-compare$", "", Path(step["compare_gif"]["path"]).stem)
+                folder = Path(step["compare_gif"]["path"]).parent
+                step["compare_gif"]["before_key"] = number_key(folder / f"{stem}-before.gif")
+                step["compare_gif"]["key"] = number_key(folder / f"{stem}.gif")
             if (step["before_gif"] or step["before_note"] or step["compare_gif"]) and not scenario["compare"]:
                 errors.append(
                     f"{st_where}: `before_gif`/`before_note`/`compare_gif` need `\"compare\": true` on the scenario."

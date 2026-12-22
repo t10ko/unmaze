@@ -7,8 +7,10 @@ from datetime import datetime, timezone
 from typing import Any
 
 from unmaze.board.assets import read_asset, render_template
+from unmaze.board.visuals.panel import compare_captions_html
 from unmaze.e2e.results import KIND_LABELS, STATUS_LABELS, path_covers
 from unmaze.markup import esc
+from unmaze.marks import mark_key_html
 
 
 _CODE_SPAN_RE = re.compile(r"`([^`\n]+)`")
@@ -111,9 +113,17 @@ def _gif_figure(gif: dict[str, Any] | None, alt: str, label: str = "", extra_cla
         f'<span class="visual-stage" style="--vis-ar: {aspect}">'
         f'<img src="{esc(gif["url"])}" loading="lazy" alt="{esc(alt)}"{dims}>'
         f"</span></button>"
+        f'{mark_key_html(gif.get("key") or [])}'
         f'<figcaption class="visual-caption">{esc(alt)}</figcaption>'
         f"</figure>"
     )
+
+
+def _keys_html(before: list[str], after: list[str]) -> str:
+    """The words for numbered marks on two recordings, said once when both sides carry the same ones."""
+    if before == after or not before:
+        return mark_key_html(after)
+    return compare_captions_html(mark_key_html(before), mark_key_html(after))
 
 
 def _compare_gif_figure(gif: dict[str, Any] | None, alt: str) -> str:
@@ -136,6 +146,7 @@ def _compare_gif_figure(gif: dict[str, Any] | None, alt: str) -> str:
         f'<span class="visual-stage" style="--vis-ar: {aspect}">'
         f'<img src="{esc(gif["url"])}" loading="lazy" alt="{esc(alt)}"{dims}>'
         f"</span></button>"
+        f'{_keys_html(gif.get("before_key") or [], gif.get("key") or [])}'
         f'<figcaption class="visual-caption">{esc(alt)}</figcaption>'
         f"</figure>"
     )
@@ -172,6 +183,7 @@ def _render_fallback_gif_compare(before_gif: dict[str, Any], after_gif: dict[str
         f'<div class="visual-card vis-compare-card e2e-cmp-card" data-compare-mode="split" '
         f'style="--cmp-pos: 50%; --vis-ar: {aspect}">'
         f'{head}<div class="vis-cmp-body"><div class="vis-compare">{b_fig}{a_fig}{controls}</div></div>'
+        f'{compare_captions_html(mark_key_html(before_gif.get("key") or []), mark_key_html(after_gif.get("key") or []))}'
         f'</div>'
     )
 
@@ -348,7 +360,8 @@ def render_compare_body_html(model: dict[str, Any]) -> str:
             if not (st["compare_gif"] or st["before_gif"] or st["before_note"]):
                 continue
             if st["compare_gif"]:
-                media_html = f'<div class="cmp-single">{_compare_gif_figure(st["compare_gif"], f"Before vs after, step {n}: {st["action"]}")}</div>'
+                alt = f"Before vs after, step {n}: {st['action']}"
+                media_html = '<div class="cmp-single">' + _compare_gif_figure(st["compare_gif"], alt) + "</div>"
             elif st["before_gif"] and st["gif"]:
                 media_html = _render_fallback_gif_compare(st["before_gif"], st["gif"], n, st["action"])
             else:

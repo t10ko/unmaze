@@ -57,6 +57,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("check", parents=[common], help="Validate results.json")
     p_gif = sub.add_parser("take-gif", parents=[common], help="Move a just-downloaded GIF into media/")
     p_gif.add_argument("name", help="File name the GIF was exported as, e.g. S1-step2.gif")
+    p_gif.add_argument("--marks", default=None, help="What __unmazeMark returned (`-` reads it from standard input)")
     p_gif.add_argument("--downloads", default=str(Path.home() / "Downloads"))
     p_gif.add_argument("--max-age", type=float, default=300, help="Ignore files older than this many seconds")
     p_aff = sub.add_parser("affected", parents=[common], help="Which saved scenarios to run again after new commits")
@@ -112,7 +113,8 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(affected(args.repo, args.branch, args.since), indent=2))
         return 0
     if args.cmd == "take-gif":
-        print(take_gif(args.repo, args.branch, args.name, Path(args.downloads), args.max_age))
+        marks = sys.stdin.read() if args.marks == "-" else args.marks
+        print(take_gif(args.repo, args.branch, args.name, Path(args.downloads), args.max_age, marks))
         return 0
     if args.cmd == "blocks":
         blocks = scenario_blocks((run_dir(args.repo, args.branch) / "scenarios.md").read_text(encoding="utf-8"))

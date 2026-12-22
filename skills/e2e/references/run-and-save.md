@@ -57,17 +57,24 @@ browser scenarios run one at a time. Scenarios that need no Chrome don't have to
      frame, and do the action. The recording takes a frame on each click, key, navigation and
      wait; a screenshot or a JavaScript call may add none. Take a screenshot (`scale: 0.5`) only
      to look at the page.
-  2. Draw the red marks on the spot the step's "Look at" names: run the text of
+  2. Once the result is on screen, `computer` `wait` 0.3 seconds: the review guide reuses this
+     frame, without marks, as its screenshot. Then draw the red marks on the spot the step's "Look at" names: run the text of
      `<SKILL_DIR>/scripts/mark.js` once per page load with the JavaScript tool, then call
      `__unmazeMark([{ sel: "<css selector>", label: "<2–4 words>" }])` (or `{ text: "<exact
      visible text>" }` when there is no stable selector). Then `computer` `wait` 0.3 seconds, so
-     the last frame shows the marks.
+     the last frame shows the marks. The script puts each label on empty space by itself, or uses
+     numbers when there is none (the guide then lists the words under the recording). Keep the JSON
+     it returns for the next step. `"covers": true` means even a number hides something: mark fewer
+     things and call it again.
   3. Stop the recording, export it with `download: true` and filename
      `<scenario-id>-step<N>.gif`, `clear` the frames, and call `__unmazeUnmark()`. Move the GIF
-     into `media/`:
+     into `media/` with the JSON from step 2, exactly as it came, so the guide knows where the
+     marks are instead of guessing:
 
      ```bash
-     python3 "<SKILL_DIR>/scripts/e2e_runs.py" take-gif <scenario-id>-step<N>.gif
+     python3 "<SKILL_DIR>/scripts/e2e_runs.py" take-gif <scenario-id>-step<N>.gif --marks - <<'MARKS'
+     {"drawn":1,"numbered":false,"marks":[{"kind":"box","x":10,"y":5,"w":30,"h":6,"label":"Amount left"}]}
+     MARKS
      ```
 
   Judge the result by reading only the part of the page under test (`find`, or `read_page` with a
@@ -77,8 +84,9 @@ browser scenarios run one at a time. Scenarios that need no Chrome don't have to
 
   Each tool call is a round trip: send the calls you can already predict together in one
   `browser_batch` (for example start, wait and the action; or stop, export, clear and unmark).
-  When the scenario is done, check its GIFs and re-record any step `gifs` lists before returning,
-  so no step comes back without its recording:
+  When the scenario is done, check its GIFs and re-record any step `gifs` lists as missing before
+  returning, so no step comes back without its recording. `without_marks` lists recordings taken
+  without `--marks`; record those again too:
 
   ```bash
   python3 "<SKILL_DIR>/scripts/e2e_runs.py" gifs <scenario-id>

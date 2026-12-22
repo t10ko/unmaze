@@ -19,7 +19,7 @@
 4. **Step Budget (exit code `2` on violation):** about one step per ~150 lines of production code, clamped to 5–12 steps (tests, docs and lockfiles don't count). Fold tests into the steps they prove, merge tiny or `contracts`-only steps into their neighbours, and put plans/docs/evidence in `mechanical` groups (rendered as the **Appendix**). The error names the steps to merge.
 5. **100% Changed-Line Coverage (exit code `2` on violation):** Every changed (`+`/`−`) line in every hunk (`H001`..`HNNN`) MUST be claimed **exactly once** across `steps[*].hunk_ids` and `mechanical.groups[*].hunk_ids` (using whole-hunk `"H007"` or line-slice `"H007:1-34,52"` syntax).
 6. **Mandatory Red-Marked Screenshots (Frontend AND Backend PRs, exit code `2` on violation):**
-   - Every visual card with `src` MUST exist on disk (or be a valid `data:`/`https:` URL) and MUST include at least one red mark (`circle`, `arrow`, or `box`) inside `annotations[]`.
+   - Every visual card with `src` MUST exist on disk (or be a valid `data:`/`https:` URL) and MUST include at least one red mark (`circle`, `arrow`, or `box`) inside `annotations[]`, unless `"marks_in_picture": true` says the picture already shows its red marks (then `annotations[]` must be empty).
    - Every `plan.json` MUST attach at least 1 red-marked screenshot across `overview.visuals` or `steps[*].visuals`—even on backend-only PRs whenever a frontend screen consumes or reflects that backend logic.
    - When zero UI consumers exist (e.g., pure CLI/SDK/infra) or no UI/Figma/screenshot is reachable after checking downstream callers, pass top-level `"no_visuals_justification"` (`>= 20` chars) so the build succeeds cleanly (`exit 0`) and omits the screenshot block.
 
@@ -265,7 +265,9 @@
    - `{"kind": "circle", "x": 86.2, "y": 42.7, "r": 7.0, "label": "Short label"}` (or `"rx"` & `"ry"` for ellipses)
    - `{"kind": "arrow", "from_x": 60.0, "from_y": 29.0, "to_x": 77.2, "to_y": 41.0, "label": "Short label"}`
    - `{"kind": "box", "x": 12.0, "y": 30.0, "w": 40.0, "h": 18.0, "label": "Short label"}`
-   - Always inspect the screenshot with `Read` before writing coordinates so every red mark lands accurately on the target UI element.
+   - Always inspect the screenshot with `Read` before writing coordinates so every red mark lands accurately on the target UI element. For pictures from `extract-frames`, copy the `annotations` it printed instead.
+   - Draw boxes and circles tight around the thing they mark. Labels are placed for you on empty space next to the mark; when a picture has no room, its labels become numbers with the words listed below it. If even a number would hide something, the build exits with code `2`: crop less tightly, mark fewer things, or split the marks over two pictures.
+   - Arrows: `from_x`/`from_y` is only a hint for where the label goes; `to_x`/`to_y` is what the arrow points at.
 7. **Inline Code Notes (`diff_highlights[]`):**
    - Add a note on any block a newcomer would have to stop and decode, whatever its size (non-obvious conditions, ordering, queries, regex, magic numbers, retries/caching/concurrency, swallowed errors, clever one-liners, test setup encoding a rule); skip imports, wiring, renames and self-describing code. There is no minimum and no per-file cap.
    - One idea per note: usually 3–12 lines, a single line is fine, never more than 40 (exit code `2`); notes can't overlap.

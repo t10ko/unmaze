@@ -1,6 +1,6 @@
 {
   "tested_sha": "4f2c9a1d7e3b",
-  "tested_at": "2026-11-30T21:52:22Z",
+  "tested_at": "2026-12-22T12:17:09Z",
   "environment": "Stand-in cart page with the example's pricing, headless Chrome at 1200×720",
   "summary": "We clicked through the cart like a shopper would: 6 of 6 checks passed, and the checkout check was skipped because the demo has no backend.",
   "scenarios": [

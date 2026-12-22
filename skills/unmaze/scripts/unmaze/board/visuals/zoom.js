@@ -37,6 +37,8 @@ document.addEventListener("click", (event) => {
     }
     zoomStage.replaceChildren(...nodes);
     zoomCaption.textContent = cap ? cap.textContent : "Visual Reference";
+    const key = card && card.querySelector(".vis-cmp-captions, .mark-key");
+    if (key) zoomCaption.append(key.cloneNode(true));
     zoomDialog.showModal();
     return;
   }
