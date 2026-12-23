@@ -398,7 +398,8 @@ class E2EResultsTests(ReviewFixture):
             tmp_path = Path(tmp)
             media = tmp_path / "e2e" / "media"
             media.mkdir(parents=True, exist_ok=True)
-            cmp_bytes = self.TINY_GIF + b"\x00"
+            # 202x50: two 100px sides with a 2px line between them.
+            cmp_bytes = self.TINY_GIF[:6] + (202).to_bytes(2, "little") + (50).to_bytes(2, "little") + self.TINY_GIF[10:]
             (media / "S1-step1-compare.gif").write_bytes(cmp_bytes)
             res, work = self._e2e_build(Path(tmp), synced, with_pr=False)
             self.assertEqual(res.returncode, 0, res.stderr)
@@ -414,11 +415,14 @@ class E2EResultsTests(ReviewFixture):
             html_out = (work2 / "review.html").read_text(encoding="utf-8")
             e2e_html = html_out[html_out.index('id="step-e2e"'):html_out.index('id="step-cmp"')]
             cmp_html = html_out[html_out.index('id="step-cmp"'):html_out.index('id="step-mechanical"')]
-            self.assertIn("e2e-gif-compare", e2e_html)
             self.assertIn("Before vs after (synced)", e2e_html)
-            self.assertIn("e2e-gif-compare", cmp_html)
-            self.assertIn('<span class="e2e-gif-label" data-composite-tag="true">Before</span>', cmp_html)
-            self.assertIn('<span class="e2e-gif-label is-after" data-composite-tag="true">After</span>', cmp_html)
+            for section in (e2e_html, cmp_html):
+                # Each side is a crop of the same file, so it can be shown alone at its own size.
+                self.assertIn('class="visual-card vis-compare-card e2e-cmp-card" data-compare-mode="slider"', section)
+                self.assertIn("--vis-ar: 2.0000; --vis-w: 100; --crop-w: 202.0000%; --crop-x: 0.0000%", section)
+                self.assertIn("--vis-ar: 2.0000; --vis-w: 100; --crop-w: 202.0000%; --crop-x: -102.0000%", section)
+                for mode in ("slider", "split", "before", "after"):
+                    self.assertIn(f'data-set-mode="{mode}"', section)
 
         # Fallback: separate before_gif + gif without compare_gif render in a unified interactive compare card.
         fallback = self._e2e_results()
@@ -432,3 +436,25 @@ class E2EResultsTests(ReviewFixture):
             self.assertIn("vis-compare-card e2e-cmp-card", cmp_html3)
             self.assertIn('class="vis-cmp-range"', cmp_html3)
             self.assertIn('class="vis-cmp-zoom"', cmp_html3)
+
+    def test_compare_layouts_start_large_and_shrunk_joins_are_reported(self) -> None:
+        from unmaze.board.visuals.panel import compare_mode
+        from unmaze.e2e.results import compare_panes, shrunk_compare_gifs
+
+        # Wide screens never start side by side, where each would get half the card.
+        self.assertEqual(compare_mode((1568, 759), (1568, 759)), "slider")
+        self.assertEqual(compare_mode((1568, 759), (1568, 759), in_sync=False), "after")
+        self.assertEqual(compare_mode((1568, 759), (1568, 1600)), "after")
+        self.assertEqual(compare_mode((760, 456), (760, 456), in_sync=False), "split")
+
+        self.assertEqual(compare_panes((3138, 758), (1568, 758), (1568, 758)), [(0, 1568), (1570, 1568)])
+        self.assertEqual(compare_panes((1002, 400), (1600, 800), (400, 800)), [(0, 800), (802, 200)])
+        self.assertEqual(compare_panes((1282, 310), None, None), [(0, 640), (642, 640)])
+        self.assertIsNone(compare_panes((1, 1), None, None))
+
+        def model(joined: int, source: int) -> dict:
+            gif = {"name": "S1-step1-compare.gif", "panes": [(0, joined), (joined + 2, joined)], "source_width": source}
+            return {"scenarios": [{"steps": [{"compare_gif": gif}, {"compare_gif": None}]}]}
+
+        self.assertEqual(shrunk_compare_gifs(model(640, 1568)), ["S1-step1-compare.gif"])
+        self.assertEqual(shrunk_compare_gifs(model(1568, 1568)), [])

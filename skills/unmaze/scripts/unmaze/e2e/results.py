@@ -80,6 +80,41 @@ def _load_gif(rel: str, base_dir: Path, where: str, key: str, errors: list[str])
     }
 
 
+def compare_panes(
+    size: tuple[int, int] | None, before: tuple[int, int] | None, after: tuple[int, int] | None
+) -> list[tuple[int, int]] | None:
+    """`(left edge, width)` of the before and after side inside a joined recording.
+
+    `combine` scales both sides to one height and puts a 2px line between them; without the
+    original sizes, the sides are taken to be equally wide.
+    """
+    if not size or size[0] < 4:
+        return None
+    total, height = size
+
+    def scaled(dims: tuple[int, int]) -> int:
+        return 2 * round(dims[0] * height / max(1, dims[1]) / 2)
+
+    left = right = (total - 2) // 2
+    if before and after and abs(scaled(before) + scaled(after) + 2 - total) <= 4:
+        left, right = scaled(before), scaled(after)
+    return [(0, left), (total - right, right)]
+
+
+def shrunk_compare_gifs(model: dict[str, Any]) -> list[str]:
+    """Joined recordings whose sides are clearly smaller than the recordings they were made from."""
+    return [
+        gif["name"]
+        for sc in model["scenarios"]
+        for gif in (st["compare_gif"] for st in sc["steps"])
+        if gif and gif["panes"] and gif["source_width"] > 1.2 * max(w for _, w in gif["panes"])
+    ]
+
+
+def _gif_size(path: Path) -> tuple[int, int] | None:
+    return gif_dimensions(path.read_bytes()) if path.is_file() else None
+
+
 def _validate(raw: Any, base_dir: Path, errors: list[str]) -> dict[str, Any]:
     if not isinstance(raw, dict):
         errors.append("the file must hold one JSON object.")
@@ -173,6 +208,10 @@ def _validate(raw: Any, base_dir: Path, errors: list[str]) -> dict[str, Any]:
                 folder = Path(step["compare_gif"]["path"]).parent
                 step["compare_gif"]["before_key"] = number_key(folder / f"{stem}-before.gif")
                 step["compare_gif"]["key"] = number_key(folder / f"{stem}.gif")
+                before_size = _gif_size(folder / f"{stem}-before.gif")
+                after_size = _gif_size(folder / f"{stem}.gif")
+                step["compare_gif"]["panes"] = compare_panes(step["compare_gif"]["size"], before_size, after_size)
+                step["compare_gif"]["source_width"] = max((s[0] for s in (before_size, after_size) if s), default=0)
             if (step["before_gif"] or step["before_note"] or step["compare_gif"]) and not scenario["compare"]:
                 errors.append(
                     f"{st_where}: `before_gif`/`before_note`/`compare_gif` need `\"compare\": true` on the scenario."

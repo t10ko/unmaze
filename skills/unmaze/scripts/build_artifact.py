@@ -290,6 +290,13 @@ def main(argv: list[str] | None = None) -> int:
         )
     elif asset_caps:
         print(f"✓ Step GIFs come from the board's asset store. Publish with capabilities={json.dumps(asset_caps)}.")
+    shrunk = e2e_results.shrunk_compare_gifs(e2e) if e2e else []
+    if shrunk:
+        print(
+            f"Warning: {len(shrunk)} before/after recording(s) are smaller than the originals next to them and will "
+            f"look blurry ({', '.join(shrunk)}). Run unmaze:e2e's `e2e_runs.py combine` again, then rebuild.",
+            file=sys.stderr,
+        )
     if e2e and e2e["uploads"]:
         print("e2e-uploads=" + json.dumps(e2e["uploads"]))
 

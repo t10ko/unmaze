@@ -1,4 +1,4 @@
-// Interactive Before vs After compare cards: accessible native range slider + mode switch.
+// Before vs after cards: a native range slider, side by side, or one side alone.
 function syncCompareRange(range) {
   if (!range) return;
   const card = range.closest(".vis-compare-card");
@@ -10,7 +10,7 @@ function syncCompareRange(range) {
 
 function setCompareMode(card, mode) {
   if (!card) return;
-  const next = mode === "split" ? "split" : "slider";
+  const next = ["split", "before", "after"].includes(mode) ? mode : "slider";
   card.setAttribute("data-compare-mode", next);
   card.querySelectorAll(".vis-cmp-mode[data-set-mode]").forEach((btn) => {
     btn.setAttribute("aria-pressed", String(btn.getAttribute("data-set-mode") === next));
@@ -28,5 +28,7 @@ document.addEventListener("click", (event) => {
   const modeBtn = event.target.closest(".vis-cmp-mode[data-set-mode]");
   if (!modeBtn) return;
   const card = modeBtn.closest(".vis-compare-card");
-  if (card) setCompareMode(card, modeBtn.getAttribute("data-set-mode"));
+  if (!card) return;
+  setCompareMode(card, modeBtn.getAttribute("data-set-mode"));
+  if (card.closest("#zoom-stage")) layoutZoom();
 });

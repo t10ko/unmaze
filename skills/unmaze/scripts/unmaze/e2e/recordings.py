@@ -16,6 +16,8 @@ from unmaze.images import gif_dimensions, gif_duration_ms
 from unmaze.json_files import read_json, write_json
 
 
+# A joined before/after recording keeps each side at its recorded size, so the board can show one side alone.
+MAX_PANE_WIDTH = 1600
 SCAN_WIDTH = 800
 SCAN_FRAMES = 60
 # Fewer red pixels than this between two frames is noise, not a mark.
@@ -125,7 +127,7 @@ def take_gif(
 
 
 def combine_gif_pair(
-    before_path: Path, after_path: Path, out_path: Path, *, max_panel_width: int = 640
+    before_path: Path, after_path: Path, out_path: Path, *, max_panel_width: int = MAX_PANE_WIDTH
 ) -> dict[str, Any]:
     """Merge a before and after GIF into one frame-synced side-by-side GIF via optional ffmpeg."""
     ffmpeg = shutil.which("ffmpeg")

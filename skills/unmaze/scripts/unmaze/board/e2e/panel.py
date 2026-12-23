@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from unmaze.board.assets import read_asset, render_template
-from unmaze.board.visuals.panel import compare_captions_html
+from unmaze.board.visuals.panel import compare_captions_html, compare_card_html, compare_mode
 from unmaze.e2e.results import KIND_LABELS, STATUS_LABELS, path_covers
 from unmaze.markup import esc
 from unmaze.marks import mark_key_html
@@ -94,7 +94,10 @@ COMPARE_TITLE = "Before vs after"
 
 
 def _gif_figure(gif: dict[str, Any] | None, alt: str, label: str = "", extra_class: str = "") -> str:
-    """One recording: a zoomable GIF, or a placeholder until it's uploaded."""
+    """One recording: a zoomable GIF, or a placeholder until it's uploaded.
+
+    A `pane` shows only that part of a joined recording.
+    """
     if not gif:
         return ""
     if not gif.get("url"):
@@ -104,13 +107,21 @@ def _gif_figure(gif: dict[str, Any] | None, alt: str, label: str = "", extra_cla
         )
     size = gif.get("size")
     dims = f' width="{size[0]}" height="{size[1]}"' if size else ""
-    aspect = f"{size[0] / size[1]:.4f}" if size else "1.6000"
+    shown = _shown_size(gif)
+    style = f"--vis-ar: {shown[0] / max(1, shown[1]):.4f}"
+    if size:
+        style += f"; --vis-w: {shown[0]}"
+    crop = ""
+    if gif.get("pane"):
+        left, width = gif["pane"]
+        style += f"; --crop-w: {100 * size[0] / width:.4f}%; --crop-x: {-100 * left / width:.4f}%"
+        crop = " is-crop"
     tag = f'<span class="e2e-gif-label">{esc(label)}</span>' if label else ""
     cls_suffix = f" {extra_class.strip()}" if extra_class.strip() else ""
     return (
         f'<figure class="visual-card e2e-gif{cls_suffix}">{tag}'
         f'<button type="button" class="vis-zoom-btn e2e-gif-open" aria-label="Watch large: {esc(alt)}">'
-        f'<span class="visual-stage" style="--vis-ar: {aspect}">'
+        f'<span class="visual-stage{crop}" style="{style}">'
         f'<img src="{esc(gif["url"])}" loading="lazy" alt="{esc(alt)}"{dims}>'
         f"</span></button>"
         f'{mark_key_html(gif.get("key") or [])}'
@@ -119,73 +130,41 @@ def _gif_figure(gif: dict[str, Any] | None, alt: str, label: str = "", extra_cla
     )
 
 
-def _keys_html(before: list[str], after: list[str]) -> str:
-    """The words for numbered marks on two recordings, said once when both sides carry the same ones."""
-    if before == after or not before:
-        return mark_key_html(after)
-    return compare_captions_html(mark_key_html(before), mark_key_html(after))
+def _shown_size(gif: dict[str, Any]) -> tuple[int, int]:
+    width, height = gif.get("size") or (1600, 1000)
+    return (gif["pane"][1] if gif.get("pane") else width), height
 
 
-def _compare_gif_figure(gif: dict[str, Any] | None, alt: str) -> str:
-    """One frame-synced side-by-side Before | After GIF with corner badges."""
-    if not gif:
-        return ""
+def _compare_card(before: dict[str, Any], after: dict[str, Any], step_num: int, action: str, *, in_sync: bool) -> str:
+    """A step's two recordings in the board's compare card."""
+    b_fig = _gif_figure(before, f"Before, step {step_num}: {action}", "Before", extra_class="vis-cmp-pane is-before")
+    a_fig = _gif_figure(after, f"After, step {step_num}: {action}", "After", extra_class="vis-cmp-pane is-after")
+    if not (before.get("url") and after.get("url")):
+        return f'<div class="cmp-pair">{b_fig}{a_fig}</div>'
+    return compare_card_html(
+        b_fig,
+        a_fig,
+        title=f"Step {step_num}",
+        zoom_title=f"Step {step_num}: {action}",
+        size=_shown_size(after),
+        mode=compare_mode(_shown_size(before), _shown_size(after), in_sync=in_sync),
+        captions=compare_captions_html(mark_key_html(before.get("key") or []), mark_key_html(after.get("key") or [])),
+        extra_class="e2e-cmp-card",
+    )
+
+
+def _joined_compare_card(gif: dict[str, Any], step_num: int, action: str) -> str:
+    """One joined recording, shown as its two sides; both read the same file, so they play in step."""
     if not gif.get("url"):
         return (
             f'<div class="e2e-gif-wait" role="note">Synced comparison GIF appears after upload'
             f' <code>{esc(gif["name"])}</code></div>'
         )
-    size = gif.get("size")
-    dims = f' width="{size[0]}" height="{size[1]}"' if size else ""
-    aspect = f"{size[0] / size[1]:.4f}" if size else "3.2000"
-    return (
-        f'<figure class="visual-card e2e-gif e2e-gif-compare" data-composite-compare="true">'
-        f'<span class="e2e-gif-label" data-composite-tag="true">Before</span>'
-        f'<span class="e2e-gif-label is-after" data-composite-tag="true">After</span>'
-        f'<button type="button" class="vis-zoom-btn e2e-gif-open" aria-label="Watch large: {esc(alt)}">'
-        f'<span class="visual-stage" style="--vis-ar: {aspect}">'
-        f'<img src="{esc(gif["url"])}" loading="lazy" alt="{esc(alt)}"{dims}>'
-        f"</span></button>"
-        f'{_keys_html(gif.get("before_key") or [], gif.get("key") or [])}'
-        f'<figcaption class="visual-caption">{esc(alt)}</figcaption>'
-        f"</figure>"
-    )
-
-
-def _render_fallback_gif_compare(before_gif: dict[str, Any], after_gif: dict[str, Any], step_num: int, action: str) -> str:
-    """When no ffmpeg composite exists, pair separate before/after GIFs inside a unified Slider/Split + Zoom card."""
-    b_fig = _gif_figure(before_gif, f"Before, step {step_num}: {action}", "Before", extra_class="vis-cmp-pane is-before")
-    a_fig = _gif_figure(after_gif, f"After, step {step_num}: {action}", "After", extra_class="vis-cmp-pane is-after")
-    if not (before_gif.get("url") and after_gif.get("url")):
-        return f'<div class="cmp-pair">{b_fig}{a_fig}</div>'
-    size = after_gif.get("size") or before_gif.get("size")
-    aspect = f"{size[0] / size[1]:.4f}" if size else "1.6000"
-    head = (
-        f'<div class="visual-head vis-compare-head">'
-        f'<span class="vis-head-left"><span class="vis-role-badge vis-role-compare">Before vs after</span>'
-        f'<span class="vis-badge">Step {step_num}</span></span>'
-        f'<div class="visual-actions">'
-        f'<div class="vis-cmp-modes" role="group" aria-label="Comparison layout">'
-        f'<button type="button" class="vis-cmp-mode" data-set-mode="slider" aria-pressed="false">Slider</button>'
-        f'<button type="button" class="vis-cmp-mode" data-set-mode="split" aria-pressed="true">Side by side</button>'
-        f'</div>'
-        f'<button type="button" class="vis-cmp-zoom" aria-label="Zoom before and after comparison">Zoom ⤢</button>'
-        f'</div></div>'
-    )
-    controls = (
-        '<span class="vis-cmp-tag is-before" aria-hidden="true">Before</span>'
-        '<span class="vis-cmp-tag is-after" aria-hidden="true">After</span>'
-        '<div class="vis-cmp-divider" aria-hidden="true"><span class="vis-cmp-knob">⇆</span></div>'
-        '<input type="range" class="vis-cmp-range" min="0" max="100" value="50" step="1" '
-        'aria-label="Compare before and after recordings" aria-valuetext="50% Before, 50% After">'
-    )
-    return (
-        f'<div class="visual-card vis-compare-card e2e-cmp-card" data-compare-mode="split" '
-        f'style="--cmp-pos: 50%; --vis-ar: {aspect}">'
-        f'{head}<div class="vis-cmp-body"><div class="vis-compare">{b_fig}{a_fig}{controls}</div></div>'
-        f'{compare_captions_html(mark_key_html(before_gif.get("key") or []), mark_key_html(after_gif.get("key") or []))}'
-        f'</div>'
-    )
+    if not gif.get("panes"):
+        return _gif_figure(gif, f"Before vs after, step {step_num}: {action}")
+    before = {**gif, "pane": gif["panes"][0], "key": gif.get("before_key")}
+    after = {**gif, "pane": gif["panes"][1]}
+    return _compare_card(before, after, step_num, action, in_sync=True)
 
 
 def _io_html(st: dict[str, Any]) -> str:
@@ -268,7 +247,7 @@ def _render_card(
         )
         if step_gif:
             alt = f"Step {n}: {st['action']}"
-            fig = _compare_gif_figure(st["compare_gif"], f"Before vs after, {alt}") if st["compare_gif"] else _gif_figure(st["gif"], alt)
+            fig = _joined_compare_card(st["compare_gif"], n, st["action"]) if st["compare_gif"] else _gif_figure(st["gif"], alt)
             cap = f'Step {n} of {len(sc["steps"])}' + (" · Before vs after (synced)" if st["compare_gif"] else "")
             figures.append(
                 f'<div class="e2e-frame" data-e2e-frame="{n}"{"" if n == first_media else " hidden"}>'
@@ -348,7 +327,7 @@ def render_compare_tab_html(model: dict[str, Any], panel_index: int) -> str:
 
 
 def render_compare_body_html(model: dict[str, Any]) -> str:
-    """Every compared step: the same recording on the base version and on this PR, side by side."""
+    """Every compared step: the same recording on the base version and on this PR."""
     ids = _unique_ids(model, "cmp")
     cards: list[str] = []
     first = True
@@ -360,10 +339,9 @@ def render_compare_body_html(model: dict[str, Any]) -> str:
             if not (st["compare_gif"] or st["before_gif"] or st["before_note"]):
                 continue
             if st["compare_gif"]:
-                alt = f"Before vs after, step {n}: {st['action']}"
-                media_html = '<div class="cmp-single">' + _compare_gif_figure(st["compare_gif"], alt) + "</div>"
+                media_html = _joined_compare_card(st["compare_gif"], n, st["action"])
             elif st["before_gif"] and st["gif"]:
-                media_html = _render_fallback_gif_compare(st["before_gif"], st["gif"], n, st["action"])
+                media_html = _compare_card(st["before_gif"], st["gif"], n, st["action"], in_sync=False)
             else:
                 before = _gif_figure(st["before_gif"], f"Before, step {n}: {st['action']}", "Before") if st["before_gif"] else (
                     f'<div class="e2e-gif-wait is-note"><span class="e2e-gif-label">Before</span> {_prose(st["before_note"])}</div>'
@@ -371,7 +349,8 @@ def render_compare_body_html(model: dict[str, Any]) -> str:
                 after = _gif_figure(st["gif"], f"After, step {n}: {st['action']}", "After") or (
                     '<div class="e2e-gif-wait is-note"><span class="e2e-gif-label">After</span> No recording for this step.</div>'
                 )
-                media_html = f'<div class="cmp-pair">{before}{after}</div>'
+                # Only one side has a recording: the words go above it, so it keeps the full width.
+                media_html = f'<div class="cmp-pair is-single">{before}{after}</div>'
             rows.append(
                 f'<li class="cmp-step">'
                 f'<div class="cmp-text"><span class="e2e-step-num" aria-hidden="true">{n}</span>'

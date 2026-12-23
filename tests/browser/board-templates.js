@@ -33,6 +33,9 @@ window.addEventListener("load", () => {
     visual.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     check(find("#zoom-dialog").open && find("#zoom-stage img"), "zoom a screenshot with the keyboard");
     find("#zoom-dialog").close();
+    find(".dg-zoom").click();
+    check(find("#zoom-dialog").open && find("#zoom-stage .dg-svg"), "zoom the diagram");
+    find("#zoom-dialog").close();
 
     const dialog = find("#gh-dialog");
     const cfg = JSON.parse(find("#gh-data").textContent);

@@ -103,7 +103,11 @@
 .visuals-block { display: flex; flex-direction: column; gap: 0.85rem; margin: 0 0 1.25rem; }
 .visuals-block > .visuals-stack { margin: 0; }
 
-/* Unified Before vs After compare card: interactive wipe slider + side-by-side mode */
+/* One side of a joined before/after recording: the picture is wider than its frame and shifted to that side. */
+.visual-stage.is-crop, .zoom-picture.is-crop { overflow: hidden; }
+.is-crop > img { inline-size: var(--crop-w); max-inline-size: none; margin-inline-start: var(--crop-x); }
+
+/* Before vs after card: slider, side by side, or one side alone */
 .vis-compare {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
@@ -116,6 +120,7 @@
 .vis-compare-head { flex-wrap: wrap; }
 .vis-cmp-modes {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   border: 1px solid var(--border);
   border-radius: 6px;
@@ -139,8 +144,9 @@
 .vis-cmp-mode:hover { color: var(--text); }
 .vis-cmp-mode[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
 .vis-cmp-mode:focus-visible,
-.vis-cmp-zoom:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.vis-cmp-zoom {
+.vis-cmp-zoom:focus-visible,
+.dg-zoom:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.vis-cmp-zoom, .dg-zoom {
   appearance: none;
   border: 1px solid var(--border);
   border-radius: 6px;
@@ -154,7 +160,7 @@
   cursor: pointer;
   white-space: nowrap;
 }
-.vis-cmp-zoom:hover { border-color: var(--accent); color: var(--accent); }
+.vis-cmp-zoom:hover, .dg-zoom:hover { border-color: var(--accent); color: var(--accent); }
 
 .vis-cmp-body { padding: 0.75rem; background: var(--subtle); }
 
@@ -170,7 +176,7 @@
   user-select: none;
 }
 .vis-gallery .vis-compare-card[data-compare-mode="slider"] .vis-compare {
-  max-inline-size: calc(min(54vh, 520px) * var(--vis-ar, 1.6));
+  max-inline-size: calc(min(66vh, 760px) * var(--vis-ar, 1.6));
 }
 .vis-compare-card[data-compare-mode="slider"] .vis-cmp-pane {
   border: 0;
@@ -196,6 +202,7 @@
   inline-size: 100%;
   block-size: 100%;
 }
+.vis-compare-card[data-compare-mode="slider"] .vis-cmp-pane.is-before .is-crop > img { inline-size: var(--crop-w); block-size: auto; }
 .vis-compare-card[data-compare-mode="slider"] .vis-cmp-pane.is-before img {
   object-fit: cover;
   object-position: top left;
@@ -320,6 +327,17 @@
 }
 .vis-cmp-cap .vis-role-badge { flex-shrink: 0; }
 .vis-cmp-cap .mark-key { padding: 0; border: 0; background: none; }
+
+/* One side alone, at the full width of the card. Both captions stay, so the picture keeps its size and place when the reader flips sides. */
+.vis-compare-card:is([data-compare-mode="before"], [data-compare-mode="after"]) .vis-cmp-body { padding: 0; }
+.vis-compare-card:is([data-compare-mode="before"], [data-compare-mode="after"]) .vis-compare { display: block; position: relative; }
+.vis-compare-card:is([data-compare-mode="before"], [data-compare-mode="after"]) .vis-cmp-pane { border: 0; border-radius: 0; }
+.vis-compare-card:is([data-compare-mode="before"], [data-compare-mode="after"]) :is(
+  .vis-cmp-pane > .visual-head, .vis-cmp-pane > .mark-key, .vis-cmp-pane > .visual-caption,
+  .vis-cmp-tag, .vis-cmp-divider, .vis-cmp-range
+),
+.vis-compare-card[data-compare-mode="before"] .vis-cmp-pane.is-after,
+.vis-compare-card[data-compare-mode="after"] .vis-cmp-pane.is-before { display: none; }
 
 /* Side-by-side mode: hide slider chrome and show both cards cleanly */
 .vis-compare-card[data-compare-mode="split"] .vis-cmp-tag,
@@ -478,7 +496,7 @@
 .vis-gallery-slide[hidden] { display: none; }
 
 .vis-gallery-slide > .visual-card { border: 0; border-radius: 0; }
-.vis-gallery .visual-stage { max-inline-size: calc(min(54vh, 520px) * var(--vis-ar, 1.6)); }
+.vis-gallery .visual-stage { max-inline-size: calc(min(66vh, 760px) * var(--vis-ar, 1.6)); }
 .vis-caption-title { color: var(--text); font-weight: 650; }
 
 @media (max-width: 640px) {
@@ -537,26 +555,30 @@
   font-size: 0.85rem;
 }
 
+/* Zoom view: zoom.js sizes the picture to the window, or larger than it after "Zoom in", which then scrolls. */
 .zoom-dialog {
-  max-width: min(94vw, 1360px);
-  width: fit-content;
+  inline-size: fit-content;
+  min-inline-size: min(96vw, 26rem);
+  max-inline-size: 96vw;
+  max-block-size: 96vh;
+  overflow: hidden;
 }
+.zoom-dialog[open] { display: flex; flex-direction: column; }
+.zoom-dialog.is-compare-zoom { inline-size: 96vw; }
+.zoom-dialog .modal-bar { flex-shrink: 0; }
+.zoom-dialog .modal-title { min-inline-size: 0; overflow-wrap: anywhere; }
+.zoom-actions { display: flex; flex-shrink: 0; gap: 0.45rem; }
+#zoom-toggle[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
 
-.zoom-dialog.is-compare-zoom {
-  max-width: min(96vw, 1480px);
-  width: min(96vw, 1360px);
-}
+.zoom-dialog-stage { min-block-size: 0; overflow: auto; }
+.zoom-picture { position: relative; margin-inline: auto; line-height: 0; cursor: zoom-in; }
+.zoom-picture > :is(img, svg.dg-svg) { display: block; block-size: auto; }
+.zoom-picture:not(.is-crop) > img, .zoom-picture > svg.dg-svg { inline-size: 100%; max-inline-size: none !important; }
+.zoom-dialog.is-zoomed-in :is(.zoom-picture, .visual-stage[role="button"], .vis-zoom-btn) { cursor: zoom-out; }
 
-.zoom-dialog-stage {
-  position: relative;
-  line-height: 0;
-  max-height: 84vh;
-  overflow: auto;
-}
-
-.zoom-dialog.is-compare-zoom .zoom-dialog-stage { line-height: normal; }
-.zoom-dialog.is-compare-zoom .vis-compare-card { border: 0; border-radius: 0; }
-.zoom-dialog.is-compare-zoom .vis-compare-card[data-compare-mode="slider"] .vis-compare {
-  max-inline-size: calc(76vh * var(--vis-ar, 1.6));
-}
-.zoom-dialog-stage img { display: block; max-width: 100%; height: auto; }
+.zoom-dialog.is-compare-zoom .zoom-dialog-stage { display: flex; flex-direction: column; overflow: hidden; }
+.zoom-dialog .vis-compare-card { display: flex; flex-direction: column; min-block-size: 0; border: 0; border-radius: 0; }
+.zoom-dialog .vis-compare-card > :is(.vis-compare-head, .vis-cmp-captions) { flex-shrink: 0; }
+.zoom-dialog .vis-compare-card .vis-cmp-body { min-block-size: 0; overflow: auto; }
+.zoom-dialog .vis-compare-card[data-compare-mode] .vis-compare { max-inline-size: none; margin-inline: auto; }
+.zoom-dialog .vis-compare-card .vis-cmp-pane .visual-stage { max-inline-size: none; }

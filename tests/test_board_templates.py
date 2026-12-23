@@ -272,13 +272,31 @@ window.addEventListener("load", () => {
     modalRange.value = "75";
     modalRange.dispatchEvent(new Event("input", { bubbles: true }));
     check(modalCard.style.getPropertyValue("--cmp-pos") === "75%", "slider works live inside zoom modal");
+
+    // Either side alone, in the card and up close, with a further zoom and a way back.
+    const shown = (root) => Array.from(root.querySelectorAll(".vis-cmp-pane")).filter((p) => p.offsetWidth > 0);
+    const isOnly = (root, side) => shown(root).length === 1 && shown(root)[0].classList.contains("is-" + side);
+    modalCard.querySelector('[data-set-mode="before"]').click();
+    check(isOnly(modalCard, "before"), "zoom view shows Before alone");
+    const fitWidth = shown(modalCard)[0].offsetWidth;
+    const toggle = document.getElementById("zoom-toggle");
+    toggle.click();
+    check(shown(modalCard)[0].offsetWidth > fitWidth * 1.5, "Zoom in makes the picture larger");
+    modalCard.querySelector('[data-set-mode="after"]').click();
+    check(isOnly(modalCard, "after") && shown(modalCard)[0].offsetWidth > fitWidth * 1.5, "switching sides keeps the zoom");
+    toggle.click();
+    check(Math.abs(shown(modalCard)[0].offsetWidth - fitWidth) < 2, "Fit to window goes back");
+    dlg.close();
+    card.querySelector('[data-set-mode="split"]').click();
+    shown(card)[0].querySelector(".visual-stage").click();
+    check(dlg.open && isOnly(dlg, "before"), "clicking one side opens that side alone");
     dlg.close();
 
     // Check E2E fallback GIF compare card inside Before vs after panel.
     const cmpTab = Array.from(document.querySelectorAll(".arc-tab")).find((b) => b.textContent.includes("Before vs after"));
     cmpTab.click();
     const e2eCmp = document.querySelector("#cmp-S1 .e2e-cmp-card");
-    check(e2eCmp && e2eCmp.getAttribute("data-compare-mode") === "split", "E2E fallback compare card defaults to split");
+    check(e2eCmp && e2eCmp.getAttribute("data-compare-mode") === "split", "small separate recordings start side by side");
     e2eCmp.querySelector('[data-set-mode="slider"]').click();
     check(e2eCmp.getAttribute("data-compare-mode") === "slider", "E2E fallback switches to slider mode");
     e2eCmp.querySelector(".vis-cmp-zoom").click();

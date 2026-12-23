@@ -227,6 +227,64 @@ def compare_captions_html(before: str, after: str) -> str:
     return f'<div class="vis-cmp-captions">{rows}</div>' if rows else ""
 
 
+# Two pictures up to this wide can still be read next to each other; wider ones start one at a time.
+SPLIT_MAX_WIDTH = 1000
+MAX_SLIDER_ASPECT_GAP = 1.25
+COMPARE_MODES = (("slider", "Slider"), ("split", "Side by side"), ("before", "Before"), ("after", "After"))
+
+
+def compare_mode(before_size: tuple[int, int], after_size: tuple[int, int], *, in_sync: bool = True) -> str:
+    """The layout a compare card opens in: the largest one that still makes sense for these two pictures.
+
+    The slider needs matching shapes, and recordings that play in step.
+    """
+    b_ar, a_ar = (w / max(1, h) for w, h in (before_size, after_size))
+    if in_sync and max(b_ar, a_ar) / max(0.01, min(b_ar, a_ar)) <= MAX_SLIDER_ASPECT_GAP:
+        return "slider"
+    return "split" if max(before_size[0], after_size[0]) <= SPLIT_MAX_WIDTH else "after"
+
+
+def compare_card_html(
+    before: str,
+    after: str,
+    *,
+    title: str,
+    zoom_title: str,
+    size: tuple[int, int],
+    mode: str,
+    captions: str = "",
+    step_link: str = "",
+    extra_class: str = "",
+) -> str:
+    """Two pictures in one card: a slider, side by side, or either one alone, with a zoom view that has the same choices."""
+    buttons = "".join(
+        f'<button type="button" class="vis-cmp-mode" data-set-mode="{key}" '
+        f'aria-pressed="{"true" if key == mode else "false"}">{label}</button>'
+        for key, label in COMPARE_MODES
+    )
+    width, height = size
+    cls_suffix = f" {extra_class.strip()}" if extra_class.strip() else ""
+    return (
+        f'<div class="visual-card vis-compare-card{cls_suffix}" data-compare-mode="{mode}" '
+        f'data-zoom-title="{esc(zoom_title)}" '
+        f'style="--cmp-pos: 50%; --vis-ar: {max(0.1, width / max(1, height)):.4f}; --vis-w: {width}">'
+        f'<div class="visual-head vis-compare-head">'
+        f'<span class="vis-head-left"><span class="vis-role-badge vis-role-compare">Before vs after</span>'
+        f'<span class="vis-badge">{esc(title)}</span></span>'
+        f'<div class="visual-actions">'
+        f'<div class="vis-cmp-modes" role="group" aria-label="Comparison layout">{buttons}</div>'
+        f'<button type="button" class="vis-cmp-zoom" aria-label="Zoom before and after comparison">Zoom ⤢</button>'
+        f'{step_link}</div></div>'
+        f'<div class="vis-cmp-body"><div class="vis-compare">{before}{after}'
+        f'<span class="vis-cmp-tag is-before" aria-hidden="true">Before</span>'
+        f'<span class="vis-cmp-tag is-after" aria-hidden="true">After</span>'
+        f'<div class="vis-cmp-divider" aria-hidden="true"><span class="vis-cmp-knob">⇆</span></div>'
+        f'<input type="range" class="vis-cmp-range" min="0" max="100" value="50" step="1" '
+        f'aria-label="Compare before and after" aria-valuetext="50% Before, 50% After">'
+        f'</div></div>{captions}</div>'
+    )
+
+
 def _visual_mark_key(vis: dict[str, Any], search_dirs: list[Path]) -> str:
     src, w, h = resolve_visual_asset(vis, search_dirs=search_dirs)
     annotations = [a for a in (vis.get("annotations") or []) if isinstance(a, dict)]
@@ -245,7 +303,7 @@ def _render_compare_pair_html(
     default_title: str = "",
     wrap_slide: bool = False,
 ) -> str:
-    """Render a Before + After pair as ONE unified interactive compare card (wipe slider + split toggle + zoom-both)."""
+    """Render a Before + After pair as ONE unified interactive compare card (slider, side by side, or one side alone)."""
     b_html, b_kind = _render_visual_card_html(
         before_vis,
         search_dirs=search_dirs,
@@ -269,47 +327,24 @@ def _render_compare_pair_html(
 
     _, bw, bh = resolve_visual_asset(before_vis, search_dirs=search_dirs)
     _, aw, ah = resolve_visual_asset(after_vis, search_dirs=search_dirs)
-    b_ar = max(0.1, float(bw) / max(1.0, float(bh)))
-    a_ar = max(0.1, float(aw) / max(1.0, float(ah)))
-    # Default to the full-width wipe slider when dimensions match closely; split when crops differ heavily.
-    mode = "slider" if (max(b_ar, a_ar) / min(b_ar, a_ar)) <= 1.25 else "split"
-
     sid = str(after_vis.get("step_id") or before_vis.get("step_id") or step_id or "").strip() or None
     step_link = _render_step_jump_html(sid, step_titles)
     slide_title = str(after_vis.get("title") or before_vis.get("title") or default_title or "Before vs after").strip()
-    compare_head = (
-        f'<div class="visual-head vis-compare-head">'
-        f'<span class="vis-head-left"><span class="vis-role-badge vis-role-compare">Before vs after</span>'
-        f'<span class="vis-badge">{esc(slide_title)}</span></span>'
-        f'<div class="visual-actions">'
-        f'<div class="vis-cmp-modes" role="group" aria-label="Comparison layout">'
-        f'<button type="button" class="vis-cmp-mode" data-set-mode="slider" aria-pressed="{"true" if mode == "slider" else "false"}">Slider</button>'
-        f'<button type="button" class="vis-cmp-mode" data-set-mode="split" aria-pressed="{"true" if mode == "split" else "false"}">Side by side</button>'
-        f'</div>'
-        f'<button type="button" class="vis-cmp-zoom" aria-label="Zoom before and after comparison">Zoom ⤢</button>'
-        f'{step_link}</div></div>'
-    )
-
     captions = []
     for vis in (before_vis, after_vis):
         text = str(vis.get("caption") or "").strip()
         captions.append((f"<span>{fmt_prose(text, concept_lookup)}</span>" if text else "") + _visual_mark_key(vis, search_dirs))
     captions_html = compare_captions_html(*captions)
 
-    stage_controls = (
-        '<span class="vis-cmp-tag is-before" aria-hidden="true">Before</span>'
-        '<span class="vis-cmp-tag is-after" aria-hidden="true">After</span>'
-        '<div class="vis-cmp-divider" aria-hidden="true"><span class="vis-cmp-knob">⇆</span></div>'
-        '<input type="range" class="vis-cmp-range" min="0" max="100" value="50" step="1" '
-        'aria-label="Compare before and after" aria-valuetext="50% Before, 50% After">'
-    )
-    card_html = (
-        f'<div class="visual-card vis-compare-card" data-compare-mode="{mode}" '
-        f'style="--cmp-pos: 50%; --vis-ar: {a_ar:.4f}">'
-        f'{compare_head}'
-        f'<div class="vis-cmp-body"><div class="vis-compare">{b_html}{a_html}{stage_controls}</div></div>'
-        f'{captions_html}'
-        f'</div>'
+    card_html = compare_card_html(
+        b_html,
+        a_html,
+        title=slide_title,
+        zoom_title=slide_title,
+        size=(aw, ah),
+        mode=compare_mode((bw, bh), (aw, ah)),
+        captions=captions_html,
+        step_link=step_link,
     )
     return f'<div class="vis-compare-slide">{card_html}</div>' if wrap_slide else card_html
 
@@ -328,8 +363,8 @@ def render_visuals_block_html(
 ) -> str:
     """Render a visuals block, grouping smartly.
 
-    - A `before` + `after` pair renders as one unified interactive compare card (wipe slider +
-      side-by-side toggle + zoom-both modal).
+    - A `before` + `after` pair renders as one unified interactive compare card (slider, side by
+      side, or one side alone, also in the zoom view).
     - By default (steps), 3+ remaining screenshots render as a horizontal slider gallery.
     - When `group_pairs_in_gallery=True` (Overview), `before` + `after` pairs become a single
       comparison slide inside the slider whenever 2+ slides exist.

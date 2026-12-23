@@ -106,7 +106,7 @@ browser scenarios run one at a time. Scenarios that need no Chrome don't have to
   why instead of a GIF.
 
   Once all `Compare: yes` scenarios have their before and after GIFs in `media/`, merge them into
-  frame-synced side-by-side comparison GIFs (requires `ffmpeg`; if `ffmpeg` isn't installed, the
+  frame-synced side-by-side comparison GIFs, each side at its recorded size (requires `ffmpeg`; if `ffmpeg` isn't installed, the
   command reports `"ffmpeg": false` and the board falls back cleanly to an interactive compare card):
 
   ```bash

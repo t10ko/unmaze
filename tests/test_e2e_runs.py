@@ -367,7 +367,8 @@ class SavedRunTests(ReviewFixture):
             self.assertTrue(cmp_path.is_file())
             cmp_bytes = cmp_path.read_bytes()
             w, h = gif_dimensions(cmp_bytes)
-            self.assertGreater(w, h * 2, "side-by-side composite is roughly double wide")
+            bw, bh = gif_dimensions((media / "S1-step1-before.gif").read_bytes())
+            self.assertEqual((w, h), (bw * 2 + 2, bh), "each side keeps its recorded size")
             expected_dur = max(
                 gif_duration_ms((media / "S1-step1-before.gif").read_bytes()),
                 gif_duration_ms((media / "S1-step1.gif").read_bytes()),

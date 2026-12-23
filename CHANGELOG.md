@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.23.0 — Pictures large enough to read
+
+Before/after recordings and screenshots now open large, and each side can be looked at alone and up close.
+
+- **Before or After alone:** every before/after card has four choices: `Slider`, `Side by side`, `Before` and `After`. The zoom view has the same four, so a reader can flip between the two versions up close, and clicking one side opens that side.
+- **Large from the start:** wide screens no longer start side by side at half size. Matching pictures start in the slider; recordings that aren't frame-synced start on `After`.
+- **Joined recordings keep their size (`e2e_runs.py combine`):** each side used to be shrunk to 640 px; now it keeps its recorded size, up to 1600 px. The build warns about a joined recording smaller than its originals: run `combine` again and rebuild.
+- **Zoom in further:** the zoom view fits the picture to the window, and `Zoom in` (or a click on the picture) goes past it, with scrolling. Red marks stay in place on pictures taller than the window.
+- **More room for recordings:** "Tested end to end" and "Before vs after" use the full window width, the player gets about two thirds of a check, and a step with only one recording shows it at full width.
+- **Larger gallery slides, and a zoom for the "How the parts connect" diagram.**
+
 ## 0.22.0 — Red marks that never hide the picture
 
 Red marks on screenshots and recordings now stay off the text and controls a reviewer needs to see, and every picture carries one set of marks.

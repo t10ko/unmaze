@@ -278,6 +278,10 @@
 }
 
 .steps-stack {
-  max-width: 1140px;
+  max-width: 1600px;
   margin: 0 auto;
+}
+.step-panel {
+  max-width: 1140px;
+  margin-inline: auto;
 }
